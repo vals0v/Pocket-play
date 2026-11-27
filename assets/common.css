@@ -1,0 +1,251 @@
+* {
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+html.game-html,
+body.game-page {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #181818;
+  color: #f5f5f5;
+}
+
+.game-wrap {
+  max-width: 420px;
+  width: 100%;
+  height: 100%;
+  margin: 0 auto;
+  position: relative;
+  overflow: hidden;
+}
+
+.game-wrap.landscape-wrap {
+  max-width: 640px;
+}
+
+.topbar {
+  position: relative;
+  height: 40px;
+  padding: 0 8px;
+  background-color: #242424;
+  border-bottom: 1px solid #3a3a3a;
+  z-index: 20;
+}
+
+.topbar-left {
+  float: left;
+  height: 40px;
+  line-height: 40px;
+  max-width: 70%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.topbar-title {
+  display: inline-block;
+  font-size: 14px;
+  font-weight: 700;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.topbar-stats {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.btn-menu {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  min-width: 78px;
+  height: 30px;
+  line-height: 28px;
+  padding: 0 10px;
+  background-color: #333333;
+  border: 1px solid #555555;
+  border-radius: 4px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  display: inline-block;
+  z-index: 25;
+}
+
+.btn-menu:active,
+.btn-menu.is-active {
+  opacity: 0.85;
+}
+
+.stage {
+  position: absolute;
+  top: 40px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+
+.play-canvas {
+  display: block;
+  margin: 0 auto;
+}
+
+.btn {
+  display: inline-block;
+  background-color: #333333;
+  border: 1px solid #555555;
+  color: #ffffff;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.btn:active,
+.btn.is-active {
+  opacity: 0.85;
+}
+
+.btn-primary {
+  background-color: #2979ff;
+  border-color: #2979ff;
+  color: #ffffff;
+}
+
+.safe-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 68px;
+  padding-left: 72px;
+  padding-right: 12px;
+  pointer-events: none;
+}
+
+.safe-hint {
+  height: 68px;
+  line-height: 68px;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overlay {
+  position: absolute;
+  top: 40px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16px 16px 76px 16px;
+  background-color: rgba(0, 0, 0, 0.72);
+  display: none;
+  z-index: 50;
+  text-align: center;
+}
+
+.overlay.is-visible {
+  display: block;
+}
+
+.modal {
+  max-width: 280px;
+  margin: 26px auto 0 auto;
+  padding: 16px 14px;
+  background-color: #242424;
+  border: 2px solid #555555;
+  border-radius: 6px;
+  color: #ffffff;
+  text-align: center;
+}
+
+.modal-title {
+  margin: 0 0 10px 0;
+  font-size: 19px;
+  line-height: 22px;
+  font-weight: 700;
+}
+
+.modal-score {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 700;
+}
+
+.modal-best {
+  margin: 0 0 10px 0;
+  font-size: 12px;
+  line-height: 16px;
+  opacity: 0.85;
+}
+
+.modal-new {
+  display: none;
+  margin: 0 auto 12px auto;
+  padding: 4px 8px;
+  background-color: #22c55e;
+  color: #111111;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  width: 124px;
+}
+
+.modal-new.is-visible {
+  display: block;
+}
+
+.modal-actions {
+  margin-top: 8px;
+}
+
+.modal-btn {
+  display: block;
+  width: 100%;
+  height: 44px;
+  line-height: 42px;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.modal-btn-last {
+  margin-bottom: 0;
+  height: 38px;
+  line-height: 36px;
+  font-size: 12px;
+}

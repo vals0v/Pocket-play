@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Mine Grid — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage {
+      background-color: #c0c0c0;
+      color: #000000;
+      font-family: "Courier New", Courier, Arial, sans-serif;
+    }
+    .topbar {
+      background-color: #000080;
+      border-bottom: 2px solid #808080;
+      color: #ffffff;
+    }
+    .topbar-title { color: #ffffff; }
+    .topbar-stats { color: #dfdfdf; }
+    .topbar-stats strong { color: #ffff00; }
+    .btn-menu {
+      background-color: #c0c0c0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #404040;
+      border-bottom: 2px solid #404040;
+      color: #000000;
+      border-radius: 0;
+    }
+    .mg-controls {
+      padding: 4px 10px 2px 10px;
+      text-align: center;
+    }
+    .mg-bar-row {
+      display: table;
+      width: 266px;
+      margin: 0 auto 3px auto;
+      table-layout: fixed;
+    }
+    .mg-bar-cell {
+      display: table-cell;
+      padding: 0 2px;
+    }
+    .mg-diff-btn {
+      width: 100%;
+      height: 24px;
+      line-height: 20px;
+      font-size: 11px;
+      background-color: #c0c0c0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #808080;
+      border-bottom: 2px solid #808080;
+      color: #000000;
+      border-radius: 0;
+    }
+    .mg-diff-btn.is-active-diff {
+      background-color: #b0b0b0;
+      border-top: 2px solid #808080;
+      border-left: 2px solid #808080;
+      border-right: 2px solid #ffffff;
+      border-bottom: 2px solid #ffffff;
+      color: #000080;
+    }
+    .mg-mode-btn {
+      width: 100%;
+      height: 26px;
+      line-height: 22px;
+      font-size: 11px;
+      background-color: #c0c0c0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #808080;
+      border-bottom: 2px solid #808080;
+      color: #000000;
+      border-radius: 0;
+    }
+    .mg-mode-btn.is-selected-dig {
+      background-color: #b0b0b0;
+      border-top: 2px solid #808080;
+      border-left: 2px solid #808080;
+      border-right: 2px solid #ffffff;
+      border-bottom: 2px solid #ffffff;
+      color: #000080;
+    }
+    .mg-mode-btn.is-selected-flag {
+      background-color: #b0b0b0;
+      border-top: 2px solid #808080;
+      border-left: 2px solid #808080;
+      border-right: 2px solid #ffffff;
+      border-bottom: 2px solid #ffffff;
+      color: #cc0000;
+    }
+    .mg-window {
+      display: inline-block;
+      margin: 0 auto;
+      padding: 4px;
+      background-color: #c0c0c0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #808080;
+      border-bottom: 2px solid #808080;
+      text-align: left;
+    }
+    .mg-window-wrap {
+      text-align: center;
+    }
+    .mg-header {
+      position: relative;
+      height: 32px;
+      padding: 3px 5px;
+      margin-bottom: 4px;
+      background-color: #c0c0c0;
+      border-top: 2px solid #808080;
+      border-left: 2px solid #808080;
+      border-right: 2px solid #ffffff;
+      border-bottom: 2px solid #ffffff;
+      min-width: 238px;
+    }
+    .mg-led {
+      display: inline-block;
+      width: 48px;
+      height: 22px;
+      line-height: 22px;
+      background-color: #000000;
+      color: #ff0000;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 17px;
+      font-weight: 700;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    .mg-led-left { float: left; }
+    .mg-led-right { float: right; }
+    .mg-face {
+      position: absolute;
+      left: 50%;
+      top: 3px;
+      width: 24px;
+      height: 24px;
+      margin-left: -12px;
+      line-height: 20px;
+      background-color: #c0c0c0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #808080;
+      border-bottom: 2px solid #808080;
+      color: #000000;
+      font-size: 10px;
+      font-weight: 700;
+      text-align: center;
+      border-radius: 0;
+    }
+    .mg-scroll {
+      max-width: 286px;
+      max-height: 242px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      background-color: #808080;
+      border-top: 2px solid #808080;
+      border-left: 2px solid #808080;
+      border-right: 2px solid #ffffff;
+      border-bottom: 2px solid #ffffff;
+    }
+    .mg-board {
+      display: inline-block;
+      font-size: 0;
+      line-height: 0;
+    }
+    .mg-row {
+      white-space: nowrap;
+    }
+    .mg-cell {
+      display: inline-block;
+      width: 26px;
+      height: 26px;
+      line-height: 22px;
+      background-color: #c0c0c0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #808080;
+      border-bottom: 2px solid #808080;
+      text-align: center;
+      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      color: #000000;
+      vertical-align: top;
+      position: relative;
+    }
+    .mg-cell.is-compact {
+      width: 24px;
+      height: 24px;
+      line-height: 20px;
+      font-size: 13px;
+    }
+    .mg-cell.is-open {
+      background-color: #c0c0c0;
+      border: 1px solid #808080;
+      line-height: 24px;
+    }
+    .mg-cell.is-compact.is-open {
+      line-height: 22px;
+    }
+    .mg-cell.is-mine {
+      background-color: #c0c0c0;
+      border: 1px solid #808080;
+    }
+    .mg-cell.is-mine-hit {
+      background-color: #ff0000;
+      border: 1px solid #808080;
+    }
+
+    .mg-flag {
+      position: relative;
+      display: inline-block;
+      width: 14px;
+      height: 15px;
+      vertical-align: middle;
+    }
+    .mg-flag-tri {
+      position: absolute;
+      left: 1px;
+      top: 1px;
+      width: 0;
+      height: 0;
+      border-top: 4px solid transparent;
+      border-bottom: 4px solid transparent;
+      border-right: 8px solid #ff0000;
+    }
+    .mg-flag-pole {
+      position: absolute;
+      left: 9px;
+      top: 1px;
+      width: 2px;
+      height: 11px;
+      background-color: #000000;
+    }
+    .mg-flag-base {
+      position: absolute;
+      left: 4px;
+      top: 12px;
+      width: 9px;
+      height: 2px;
+      background-color: #000000;
+    }
+
+    .mg-mine-ico {
+      position: relative;
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      vertical-align: middle;
+    }
+    .mg-mine-body {
+      position: absolute;
+      left: 3px;
+      top: 3px;
+      width: 8px;
+      height: 8px;
+      background-color: #000000;
+      border-radius: 4px;
+    }
+    .mg-mine-h {
+      position: absolute;
+      left: 0;
+      top: 6px;
+      width: 14px;
+      height: 2px;
+      background-color: #000000;
+    }
+    .mg-mine-v {
+      position: absolute;
+      left: 6px;
+      top: 0;
+      width: 2px;
+      height: 14px;
+      background-color: #000000;
+    }
+    .mg-mine-glint {
+      position: absolute;
+      left: 5px;
+      top: 5px;
+      width: 2px;
+      height: 2px;
+      background-color: #ffffff;
+    }
+    .mg-n1 { color: #0000ff; }
+    .mg-n2 { color: #008000; }
+    .mg-n3 { color: #ff0000; }
+    .mg-n4 { color: #000080; }
+    .mg-n5 { color: #800000; }
+    .mg-n6 { color: #008080; }
+    .mg-n7 { color: #000000; }
+    .mg-n8 { color: #808080; }
+    .safe-bottom {
+      background-color: #c0c0c0;
+      border-top: 2px solid #808080;
+    }
+    .safe-hint { color: #404040; font-size: 10px; }
+    .modal {
+      background-color: #c0c0c0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #404040;
+      border-bottom: 2px solid #404040;
+      color: #000000;
+      border-radius: 0;
+    }
+    .modal-best { color: #404040; }
+    .mg-win-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0;
+      background-color: #dfdfdf;
+      border: 1px solid #808080;
+      font-size: 12px;
+      text-align: left;
+    }
+    .mg-win-table td {
+      padding: 4px 6px;
+      border-bottom: 1px solid #b0b0b0;
+    }
+    .mg-win-table td.val {
+      text-align: right;
+      font-weight: 700;
+      color: #000080;
+    }
+    .modal .btn-primary {
+      background-color: #000080;
+      border-top: 2px solid #5555ff;
+      border-left: 2px solid #5555ff;
+      border-right: 2px solid #000040;
+      border-bottom: 2px solid #000040;
+      color: #ffffff;
+      border-radius: 0;
+    }
+    .modal .modal-btn-last {
+      background-color: #c0c0c0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #808080;
+      border-bottom: 2px solid #808080;
+      color: #000000;
+      border-radius: 0;
+    }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">Minesweeper</span>
+        <span class="topbar-stats">BEST: <strong id="hud-best">--</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="mg-controls">
+        <div class="mg-bar-row">
+          <div class="mg-bar-cell"><button type="button" class="btn mg-diff-btn is-active-diff" id="diff-beg">BEGINNER</button></div>
+          <div class="mg-bar-cell"><button type="button" class="btn mg-diff-btn" id="diff-int">INTERMED</button></div>
+          <div class="mg-bar-cell"><button type="button" class="btn mg-diff-btn" id="diff-exp">EXPERT</button></div>
+        </div>
+        <div class="mg-bar-row">
+          <div class="mg-bar-cell"><button type="button" class="btn mg-mode-btn is-selected-dig" id="mode-dig">DIG</button></div>
+          <div class="mg-bar-cell"><button type="button" class="btn mg-mode-btn" id="mode-flag"><span class="mg-flag"><span class="mg-flag-tri"></span><span class="mg-flag-pole"></span><span class="mg-flag-base"></span></span> FLAG</button></div>
+        </div>
+      </div>
+
+      <div class="mg-window-wrap">
+        <div class="mg-window">
+          <div class="mg-header">
+            <div class="mg-led mg-led-left" id="hud-mines">010</div>
+            <button type="button" class="btn mg-face" id="btn-face">:)</button>
+            <div class="mg-led mg-led-right" id="hud-time">000</div>
+          </div>
+          <div class="mg-scroll" id="mg-scroll">
+            <div class="mg-board" id="mg-board"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="safe-bottom">
+        <div class="safe-hint" id="mg-best-hint">BEGINNER 9x9 · 10 MINES</div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">BOOM!</h2>
+        <div class="modal-score" id="ov-score">TIME: 0S</div>
+        <p class="modal-best" id="ov-best">BEST: --</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'mine-grid';
+      var DIFFS = {
+        beg: { key: 'mine-grid',     label: 'Beginner 9x9',      cols: 9,  rows: 9,  mines: 10, compact: false },
+        int: { key: 'mine-grid-int', label: 'Intermediate 16x16', cols: 16, rows: 16, mines: 40, compact: true },
+        exp: { key: 'mine-grid-exp', label: 'Expert 30x16',       cols: 30, rows: 16, mines: 99, compact: true }
+      };
+
+      var FLAG_HTML = '<span class="mg-flag"><span class="mg-flag-tri"></span><span class="mg-flag-pole"></span><span class="mg-flag-base"></span></span>';
+      var MINE_HTML = '<span class="mg-mine-ico"><span class="mg-mine-h"></span><span class="mg-mine-v"></span><span class="mg-mine-body"></span><span class="mg-mine-glint"></span></span>';
+
+      var scrollEl = document.getElementById('mg-scroll');
+      var boardEl = document.getElementById('mg-board');
+      var minesEl = document.getElementById('hud-mines');
+      var timeEl = document.getElementById('hud-time');
+      var bestEl = document.getElementById('hud-best');
+      var hintEl = document.getElementById('mg-best-hint');
+      var faceBtn = document.getElementById('btn-face');
+      var btnDig = document.getElementById('mode-dig');
+      var btnFlag = document.getElementById('mode-flag');
+      var btnBeg = document.getElementById('diff-beg');
+      var btnInt = document.getElementById('diff-int');
+      var btnExp = document.getElementById('diff-exp');
+
+      var curDiffId = 'beg';
+      var cfg = DIFFS.beg;
+      var cells = [];
+      var cellEls = [];
+      var mode = 'dig';
+      var placed = false;
+      var gameOver = false;
+      var openedCount = 0;
+      var flagCount = 0;
+      var elapsed = 0;
+      var startMs = 0;
+      var timerId = null;
+      var hitR = -1;
+      var hitC = -1;
+      var lastCellTouch = 0;
+
+      function fmt3(n) {
+        var neg = n < 0;
+        var a = Math.abs(n);
+        if (a > 999) { a = 999; }
+        var s = String(a);
+        while (s.length < 3) { s = '0' + s; }
+        return neg ? ('-' + s.slice(1)) : s;
+      }
+
+      function updateHud() {
+        minesEl.innerHTML = fmt3(cfg.mines - flagCount);
+        timeEl.innerHTML = fmt3(elapsed);
+        var b = PocketPlay.getBest(cfg.key);
+        bestEl.innerHTML = b !== null ? (b + 's') : '--';
+        hintEl.innerHTML = cfg.label.toUpperCase() + ' · ' + cfg.mines + ' MINES';
+      }
+
+      function setDifficulty(diffId) {
+        curDiffId = diffId;
+        cfg = DIFFS[diffId];
+        PocketPlay.removeClass(btnBeg, 'is-active-diff');
+        PocketPlay.removeClass(btnInt, 'is-active-diff');
+        PocketPlay.removeClass(btnExp, 'is-active-diff');
+        if (diffId === 'beg') { PocketPlay.addClass(btnBeg, 'is-active-diff'); }
+        else if (diffId === 'int') { PocketPlay.addClass(btnInt, 'is-active-diff'); }
+        else { PocketPlay.addClass(btnExp, 'is-active-diff'); }
+        resetGame();
+      }
+
+      function setMode(m) {
+        mode = m;
+        PocketPlay.removeClass(btnDig, 'is-selected-dig');
+        PocketPlay.removeClass(btnFlag, 'is-selected-flag');
+        if (m === 'dig') {
+          PocketPlay.addClass(btnDig, 'is-selected-dig');
+        } else {
+          PocketPlay.addClass(btnFlag, 'is-selected-flag');
+        }
+      }
+
+      function stopTimer() {
+        if (timerId) {
+          window.clearInterval(timerId);
+          timerId = null;
+        }
+      }
+
+      function startTimer() {
+        stopTimer();
+        startMs = Date.now();
+        elapsed = 0;
+        timerId = window.setInterval(function () {
+          if (!gameOver && startMs > 0) {
+            elapsed = Math.floor((Date.now() - startMs) / 1000);
+            timeEl.innerHTML = fmt3(elapsed);
+          }
+        }, 250);
+      }
+
+      function placeMines(safeR, safeC) {
+        var pool = [];
+        for (var r = 0; r < cfg.rows; r++) {
+          for (var c = 0; c < cfg.cols; c++) {
+            if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) {
+              continue;
+            }
+            pool.push({ r: r, c: c });
+          }
+        }
+        for (var i = pool.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var tmp = pool[i];
+          pool[i] = pool[j];
+          pool[j] = tmp;
+        }
+        for (var m = 0; m < cfg.mines; m++) {
+          cells[pool[m].r][pool[m].c].mine = true;
+        }
+        for (var rr = 0; rr < cfg.rows; rr++) {
+          for (var cc = 0; cc < cfg.cols; cc++) {
+            if (cells[rr][cc].mine) { continue; }
+            var cnt = 0;
+            for (var dr = -1; dr <= 1; dr++) {
+              for (var dc = -1; dc <= 1; dc++) {
+                var nr = rr + dr;
+                var nc = cc + dc;
+                if (nr >= 0 && nr < cfg.rows && nc >= 0 && nc < cfg.cols && cells[nr][nc].mine) {
+                  cnt++;
+                }
+              }
+            }
+            cells[rr][cc].adj = cnt;
+          }
+        }
+        placed = true;
+        startTimer();
+      }
+
+      function renderCell(r, c) {
+        var cell = cells[r][c];
+        var el = cellEls[r][c];
+        var cls = 'mg-cell' + (cfg.compact ? ' is-compact' : '');
+        if (cell.open) {
+          if (cell.mine) {
+            el.className = cls + ((r === hitR && c === hitC) ? ' is-mine-hit' : ' is-mine');
+            el.innerHTML = MINE_HTML;
+          } else {
+            el.className = cls + ' is-open' + (cell.adj > 0 ? ' mg-n' + cell.adj : '');
+            el.innerHTML = cell.adj > 0 ? String(cell.adj) : '';
+          }
+        } else if (cell.flagged) {
+          el.className = cls + ' is-flag';
+          el.innerHTML = FLAG_HTML;
+        } else {
+          el.className = cls;
+          el.innerHTML = '';
+        }
+      }
+
+      function revealAllMines() {
+        for (var r = 0; r < cfg.rows; r++) {
+          for (var c = 0; c < cfg.cols; c++) {
+            if (cells[r][c].mine) {
+              cells[r][c].open = true;
+              renderCell(r, c);
+            }
+          }
+        }
+      }
+
+      function floodOpen(startR, startC) {
+        var queue = [{ r: startR, c: startC }];
+        while (queue.length > 0) {
+          var cur = queue.shift();
+          var cell = cells[cur.r][cur.c];
+          if (cell.open || cell.flagged) { continue; }
+          cell.open = true;
+          openedCount++;
+          renderCell(cur.r, cur.c);
+          if (cell.adj === 0 && !cell.mine) {
+            for (var dr = -1; dr <= 1; dr++) {
+              for (var dc = -1; dc <= 1; dc++) {
+                var nr = cur.r + dr;
+                var nc = cur.c + dc;
+                if (nr >= 0 && nr < cfg.rows && nc >= 0 && nc < cfg.cols) {
+                  if (!cells[nr][nc].open && !cells[nr][nc].flagged) {
+                    queue.push({ r: nr, c: nc });
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      function onCellTap(r, c) {
+        if (gameOver) { return; }
+        var cell = cells[r][c];
+
+        if (mode === 'flag') {
+          if (cell.open) { return; }
+          cell.flagged = !cell.flagged;
+          flagCount += cell.flagged ? 1 : -1;
+          renderCell(r, c);
+          updateHud();
+          return;
+        }
+
+        if (cell.flagged || cell.open) { return; }
+        if (!placed) {
+          placeMines(r, c);
+        }
+
+        if (cell.mine) {
+          gameOver = true;
+          hitR = r;
+          hitC = c;
+          faceBtn.innerHTML = 'X(';
+          stopTimer();
+          revealAllMines();
+          var curBest = PocketPlay.getBest(cfg.key);
+          var safeTotal = cfg.rows * cfg.cols - cfg.mines;
+          window.setTimeout(function () {
+            PocketPlay.showOverlay(
+              'BOOM!',
+              'OPENED: ' + openedCount + '/' + safeTotal + ' · TIME: ' + elapsed + 's',
+              curBest !== null ? ('BEST (' + cfg.label + '): ' + curBest + 's') : ('BEST (' + cfg.label + '): --'),
+              false
+            );
+          }, 320);
+          return;
+        }
+
+        floodOpen(r, c);
+
+        if (openedCount >= cfg.rows * cfg.cols - cfg.mines) {
+          gameOver = true;
+          stopTimer();
+          elapsed = Math.max(1, Math.round((Date.now() - startMs) / 1000));
+          timeEl.innerHTML = fmt3(elapsed);
+          faceBtn.innerHTML = 'B)';
+          var res = PocketPlay.setBest(cfg.key, elapsed, true);
+          updateHud();
+          var tableHtml = '<table class="mg-win-table">' +
+            '<tr><td>Mode</td><td class="val">' + cfg.label + '</td></tr>' +
+            '<tr><td>Your Time</td><td class="val">' + elapsed + 's</td></tr>' +
+            '<tr><td>Best Time</td><td class="val">' + res.best + 's</td></tr>' +
+            '</table>';
+          PocketPlay.showOverlay(
+            'CLEARED!',
+            tableHtml,
+            'TIME: ' + elapsed + 's · BEST: ' + res.best + 's',
+            res.isNew
+          );
+        }
+      }
+
+      function bindCellPanSafe(el, rr, cc) {
+        var sx = 0;
+        var sy = 0;
+        var moved = false;
+
+        el.addEventListener('touchstart', function (e) {
+          if (e.touches.length > 0) {
+            sx = e.touches[0].clientX;
+            sy = e.touches[0].clientY;
+            moved = false;
+          }
+        }, false);
+        el.addEventListener('touchmove', function (e) {
+          if (e.touches.length > 0) {
+            var dx = e.touches[0].clientX - sx;
+            var dy = e.touches[0].clientY - sy;
+            if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+              moved = true;
+            }
+          }
+        }, false);
+        el.addEventListener('touchend', function (e) {
+          lastCellTouch = Date.now();
+          if (!moved) {
+            e.preventDefault();
+            onCellTap(rr, cc);
+          }
+        }, false);
+        el.addEventListener('mousedown', function () {
+          if (Date.now() - lastCellTouch < 500) {
+            return;
+          }
+          onCellTap(rr, cc);
+        }, false);
+      }
+
+      function buildBoard() {
+        boardEl.innerHTML = '';
+        cells = [];
+        cellEls = [];
+        for (var r = 0; r < cfg.rows; r++) {
+          var rowDiv = document.createElement('div');
+          rowDiv.className = 'mg-row';
+          var rowData = [];
+          var rowEls = [];
+          for (var c = 0; c < cfg.cols; c++) {
+            var cellDiv = document.createElement('div');
+            cellDiv.className = 'mg-cell' + (cfg.compact ? ' is-compact' : '');
+            bindCellPanSafe(cellDiv, r, c);
+            rowDiv.appendChild(cellDiv);
+            rowData.push({ mine: false, open: false, flagged: false, adj: 0 });
+            rowEls.push(cellDiv);
+          }
+          boardEl.appendChild(rowDiv);
+          cells.push(rowData);
+          cellEls.push(rowEls);
+        }
+        scrollEl.scrollLeft = 0;
+        scrollEl.scrollTop = 0;
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        stopTimer();
+        placed = false;
+        gameOver = false;
+        openedCount = 0;
+        flagCount = 0;
+        elapsed = 0;
+        startMs = 0;
+        hitR = -1;
+        hitC = -1;
+        faceBtn.innerHTML = ':)';
+        setMode('dig');
+        buildBoard();
+        updateHud();
+      }
+
+      function isInsideScroll(target) {
+        var node = target;
+        while (node && node !== document) {
+          if (node === scrollEl) { return true; }
+          node = node.parentNode;
+        }
+        return false;
+      }
+
+      document.addEventListener('touchmove', function (e) {
+        if (!isInsideScroll(e.target)) {
+          e.preventDefault();
+        }
+      }, false);
+      document.addEventListener('gesturestart', function (e) {
+        e.preventDefault();
+      }, false);
+
+      PocketPlay.initMenuButton();
+      PocketPlay.bindTap(btnBeg, function () { setDifficulty('beg'); });
+      PocketPlay.bindTap(btnInt, function () { setDifficulty('int'); });
+      PocketPlay.bindTap(btnExp, function () { setDifficulty('exp'); });
+      PocketPlay.bindTap(btnDig, function () { setMode('dig'); });
+      PocketPlay.bindTap(btnFlag, function () { setMode('flag'); });
+      PocketPlay.bindTap(faceBtn, resetGame);
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+
+      setDifficulty('beg');
+    })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Pixel Runner — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage {
+      background-color: #f7f7f7;
+      color: #535353;
+      font-family: "Courier New", Courier, Menlo, monospace;
+    }
+    .topbar {
+      background-color: #f7f7f7;
+      border-bottom: 2px solid #535353;
+      color: #535353;
+    }
+    .btn-menu {
+      background-color: #ffffff;
+      border: 2px solid #535353;
+      color: #535353;
+      border-radius: 0;
+    }
+    .pr-wrap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 90px;
+    }
+    .pr-dock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 90px;
+      padding: 12px 10px 14px 70px;
+      background-color: #f7f7f7;
+      border-top: 2px solid #dadada;
+    }
+    .pr-row {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+    }
+    .pr-cell {
+      display: table-cell;
+      padding: 0 5px;
+    }
+    .pr-btn {
+      width: 100%;
+      height: 60px;
+      line-height: 56px;
+      font-size: 14px;
+      background-color: #ffffff;
+      border: 2px solid #535353;
+      color: #535353;
+      border-radius: 0;
+    }
+    .pr-btn:active, .pr-btn.is-active {
+      background-color: #535353;
+      color: #ffffff;
+    }
+    .modal {
+      background-color: #f7f7f7;
+      border: 2px solid #535353;
+      color: #535353;
+      border-radius: 0;
+    }
+    .modal .btn-primary {
+      background-color: #535353;
+      border: 2px solid #535353;
+      color: #ffffff;
+      border-radius: 0;
+    }
+    .modal .modal-btn-last {
+      background-color: #ffffff;
+      border: 2px solid #535353;
+      color: #535353;
+      border-radius: 0;
+    }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">PIXEL RUNNER</span>
+        <span class="topbar-stats">HI <strong id="hud-best">0</strong> · <strong id="hud-score">0</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="pr-wrap" id="play-area">
+        <canvas id="game-canvas" class="play-canvas"></canvas>
+      </div>
+      <div class="pr-dock">
+        <div class="pr-row">
+          <div class="pr-cell"><button type="button" class="btn pr-btn" id="btn-duck">▼ DUCK</button></div>
+          <div class="pr-cell"><button type="button" class="btn btn-primary pr-btn" id="btn-jump">▲ JUMP</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">GAME OVER</h2>
+        <p class="modal-score" id="ov-score">SCORE: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'pixel-runner';
+      var areaEl = document.getElementById('play-area');
+      var canvas = document.getElementById('game-canvas');
+      var scoreEl = document.getElementById('hud-score');
+      var bestEl = document.getElementById('hud-best');
+
+      var ctx = null;
+      var W = 320;
+      var H = 330;
+      var groundY = 260;
+
+      var cube = { x: 48, y: 0, vy: 0, w: 26, h: 26, onGround: true, ducking: false };
+      var obstacles = [];
+      var dist = 0;
+      var speed = 200;
+      var trackOffset = 0;
+      var cloudOffset = 0;
+      var spawnTimer = 0.8;
+      var gameOver = false;
+      var lastTime = 0;
+
+      function updateHud() {
+        var s = Math.floor(dist);
+        scoreEl.innerHTML = String(s);
+        var b = PocketPlay.getBest(GAME_ID);
+        bestEl.innerHTML = String(b !== null && b > s ? b : s);
+      }
+
+      function layout() {
+        var cw = areaEl.clientWidth || 320;
+        var ch = areaEl.clientHeight || 330;
+        var info = PocketPlay.sizeCanvas(canvas, cw, ch);
+        ctx = info.ctx;
+        W = info.w;
+        H = info.h;
+        groundY = Math.floor(H * 0.78);
+        if (cube.onGround) {
+          cube.y = groundY - (cube.ducking ? 14 : 26);
+        }
+        draw();
+      }
+
+      function jump() {
+        if (gameOver) { return; }
+        if (cube.onGround) {
+          cube.ducking = false;
+          cube.w = 26;
+          cube.h = 26;
+          cube.vy = -450;
+          cube.onGround = false;
+        }
+      }
+
+      function setDuck(active) {
+        if (gameOver) { return; }
+        cube.ducking = active;
+        if (!cube.onGround && active) {
+          if (cube.vy < 180) { cube.vy = 260; }
+        }
+        if (cube.onGround) {
+          cube.w = active ? 34 : 26;
+          cube.h = active ? 14 : 26;
+          cube.y = groundY - cube.h;
+        }
+      }
+
+      function spawnObstacle() {
+        var roll = Math.random();
+        if (roll < 0.32 && dist > 15) {
+          obstacles.push({
+            x: W + 16,
+            y: groundY - 40,
+            w: 32,
+            h: 18,
+            kind: 'air'
+          });
+        } else if (roll < 0.68) {
+          obstacles.push({
+            x: W + 16,
+            y: groundY - 34,
+            w: 18,
+            h: 34,
+            kind: 'tall'
+          });
+        } else {
+          obstacles.push({
+            x: W + 16,
+            y: groundY - 22,
+            w: 28,
+            h: 22,
+            kind: 'low'
+          });
+        }
+      }
+
+      function endGame() {
+        gameOver = true;
+        var s = Math.floor(dist);
+        var res = PocketPlay.setBest(GAME_ID, s, false);
+        updateHud();
+        PocketPlay.showOverlay(
+          'GAME OVER',
+          'SCORE: ' + s,
+          'BEST: ' + res.best,
+          res.isNew
+        );
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        gameOver = false;
+        dist = 0;
+        speed = 195;
+        trackOffset = 0;
+        cloudOffset = 0;
+        spawnTimer = 0.7;
+        obstacles = [];
+        cube.ducking = false;
+        cube.w = 26;
+        cube.h = 26;
+        cube.vy = 0;
+        cube.onGround = true;
+        cube.y = groundY - cube.h;
+        updateHud();
+        draw();
+      }
+
+      function update(dt) {
+        if (gameOver) { return; }
+        speed = 195 + Math.min(dist * 0.45, 190);
+        dist += dt * 12;
+        trackOffset = (trackOffset + speed * dt) % 32;
+        cloudOffset = (cloudOffset + speed * 0.18 * dt) % 120;
+
+        if (!cube.onGround) {
+          cube.vy += (cube.ducking ? 1850 : 1220) * dt;
+          cube.y += cube.vy * dt;
+          var targetH = cube.ducking ? 14 : 26;
+          cube.w = cube.ducking ? 34 : 26;
+          cube.h = targetH;
+          if (cube.y + cube.h >= groundY) {
+            cube.y = groundY - cube.h;
+            cube.vy = 0;
+            cube.onGround = true;
+          }
+        }
+
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnObstacle();
+          var minGap = 0.85;
+          var maxGap = 1.65 - Math.min(dist * 0.002, 0.5);
+          if (maxGap < 0.95) { maxGap = 0.95; }
+          spawnTimer = minGap + Math.random() * (maxGap - minGap);
+        }
+
+        for (var i = obstacles.length - 1; i >= 0; i--) {
+          var o = obstacles[i];
+          o.x -= speed * dt;
+
+          if (cube.x + cube.w - 2 > o.x &&
+              cube.x + 2 < o.x + o.w &&
+              cube.y + cube.h - 2 > o.y &&
+              cube.y + 2 < o.y + o.h) {
+            endGame();
+            return;
+          }
+
+          if (o.x + o.w < -10) {
+            obstacles.splice(i, 1);
+          }
+        }
+        updateHud();
+      }
+
+      function draw() {
+        if (!ctx) { return; }
+
+        ctx.fillStyle = '#f7f7f7';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.fillStyle = '#d3d3d3';
+        for (var cx = -60; cx < W + 60; cx += 120) {
+          var sx = Math.floor(cx - cloudOffset);
+          ctx.fillRect(sx + 8, 38, 30, 6);
+          ctx.fillRect(sx + 16, 32, 14, 6);
+        }
+
+        ctx.fillStyle = '#535353';
+        ctx.fillRect(0, groundY, W, 2);
+        for (var tx = -32; tx < W + 32; tx += 32) {
+          var gx = Math.floor(tx - trackOffset);
+          ctx.fillRect(gx, groundY + 7, 6, 2);
+          ctx.fillRect(gx + 16, groundY + 12, 3, 2);
+        }
+
+        ctx.fillStyle = '#535353';
+        for (var i = 0; i < obstacles.length; i++) {
+          var o = obstacles[i];
+          var ox = Math.floor(o.x);
+          var oy = Math.floor(o.y);
+          if (o.kind === 'air') {
+            ctx.fillRect(ox, oy + 6, o.w, 6);
+            var wingY = Math.floor(dist * 0.4) % 2 === 0 ? oy : oy + 10;
+            ctx.fillRect(ox + 10, wingY, 10, 8);
+          } else {
+            ctx.fillRect(ox + 4, oy, o.w - 8, o.h);
+            ctx.fillRect(ox, oy + 7, 4, 8);
+            ctx.fillRect(ox + o.w - 4, oy + 5, 4, 8);
+          }
+        }
+
+        var drawH = cube.onGround ? cube.h - 3 : cube.h;
+        ctx.fillStyle = '#535353';
+        ctx.fillRect(cube.x, cube.y, cube.w, drawH);
+        ctx.fillStyle = '#f7f7f7';
+        ctx.fillRect(cube.x + cube.w - 7, cube.y + 4, 3, 3);
+
+        if (cube.onGround) {
+          var stepPhase = Math.floor(dist * 0.5) % 2;
+          ctx.fillStyle = '#535353';
+          if (stepPhase === 0) {
+            ctx.fillRect(cube.x + 3, groundY - 3, 6, 3);
+          } else {
+            ctx.fillRect(cube.x + cube.w - 9, groundY - 3, 6, 3);
+          }
+        }
+      }
+
+      function loop(now) {
+        if (!lastTime) { lastTime = now; }
+        var dt = (now - lastTime) / 1000;
+        if (dt > 0.05) { dt = 0.05; }
+        lastTime = now;
+        update(dt);
+        draw();
+        PocketPlay.raf(loop);
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+      PocketPlay.bindTap(areaEl, jump);
+      PocketPlay.bindTap(document.getElementById('btn-jump'), jump);
+      PocketPlay.bindHold(document.getElementById('btn-duck'), function () {
+        setDuck(true);
+      }, function () {
+        setDuck(false);
+      });
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+
+      document.addEventListener('keydown', function (e) {
+        if (e.keyCode === 32 || e.keyCode === 38) { e.preventDefault(); jump(); }
+        else if (e.keyCode === 40) { e.preventDefault(); setDuck(true); }
+      }, false);
+      document.addEventListener('keyup', function (e) {
+        if (e.keyCode === 40) { setDuck(false); }
+      }, false);
+
+      window.addEventListener('resize', layout, false);
+      window.addEventListener('orientationchange', function () {
+        window.setTimeout(layout, 120);
+      }, false);
+
+      layout();
+      resetGame();
+      PocketPlay.raf(loop);
+    })();
+    </script>
+</body>
+</html>

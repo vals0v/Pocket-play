@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Retro Paddle — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage {
+      background-color: #000000;
+      color: #ffffff;
+      font-family: "Courier New", Courier, Menlo, monospace;
+    }
+    .topbar { background-color: #000000; border-bottom: 2px solid #ffffff; }
+    .btn-menu {
+      background-color: #000000;
+      border: 2px solid #ffffff;
+      color: #ffffff;
+      border-radius: 0;
+    }
+    .rp-wrap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 68px;
+    }
+    .safe-bottom { background-color: #000000; border-top: 2px solid #ffffff; }
+    .safe-hint { color: #bbbbbb; }
+    .modal {
+      background-color: #000000;
+      border: 2px solid #ffffff;
+      color: #ffffff;
+      border-radius: 0;
+    }
+    .modal .btn-primary {
+      background-color: #ffffff;
+      border: 2px solid #ffffff;
+      color: #000000;
+      border-radius: 0;
+    }
+    .modal .modal-btn-last {
+      background-color: #000000;
+      border: 2px solid #ffffff;
+      color: #ffffff;
+      border-radius: 0;
+    }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">RETRO PADDLE</span>
+        <span class="topbar-stats">SCORE <strong id="hud-score">0</strong> · ♥ <strong id="hud-lives">5</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="rp-wrap" id="play-area">
+        <canvas id="game-canvas" class="play-canvas"></canvas>
+      </div>
+      <div class="safe-bottom">
+        <div class="safe-hint" id="rp-hint">DRAG RIGHT HALF UP / DOWN</div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">MATCH OVER</h2>
+        <p class="modal-score" id="ov-score">SCORE: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'retro-paddle';
+      var areaEl = document.getElementById('play-area');
+      var canvas = document.getElementById('game-canvas');
+      var scoreEl = document.getElementById('hud-score');
+      var livesEl = document.getElementById('hud-lives');
+
+      var ctx = null;
+      var W = 320;
+      var H = 350;
+
+      var padW = 8;
+      var padH = 58;
+      var aiY = 140;
+      var playerY = 140;
+      var ball = { x: 160, y: 175, vx: 170, vy: 110, r: 5 };
+      var score = 0;
+      var aiGoals = 0;
+      var plGoals = 0;
+      var lives = 5;
+      var servePause = 0.6;
+      var gameOver = false;
+      var lastTime = 0;
+      var lastTouch = 0;
+
+      function updateHud() {
+        scoreEl.innerHTML = String(score);
+        livesEl.innerHTML = String(lives);
+      }
+
+      function layout() {
+        var cw = areaEl.clientWidth || 320;
+        var ch = areaEl.clientHeight || 350;
+        var info = PocketPlay.sizeCanvas(canvas, cw, ch);
+        ctx = info.ctx;
+        W = info.w;
+        H = info.h;
+        padH = Math.max(48, Math.floor(H * 0.18));
+        if (playerY + padH > H) { playerY = H - padH; }
+        if (aiY + padH > H) { aiY = H - padH; }
+        draw();
+      }
+
+      function resetBall(towardsRight) {
+        ball.x = Math.floor(W / 2);
+        ball.y = Math.floor(H / 2);
+        var base = 175 + Math.min(score * 1.8, 130);
+        var angle = (Math.random() * 0.7 - 0.35);
+        ball.vx = Math.cos(angle) * base * (towardsRight ? 1 : -1);
+        ball.vy = Math.sin(angle) * base;
+        if (Math.abs(ball.vy) < 55) {
+          ball.vy = ball.vy >= 0 ? 65 : -65;
+        }
+        servePause = 0.5;
+      }
+
+      function endGame() {
+        gameOver = true;
+        var res = PocketPlay.setBest(GAME_ID, score, false);
+        PocketPlay.showOverlay(
+          'MATCH OVER',
+          'SCORE: ' + score,
+          'BEST: ' + res.best,
+          res.isNew
+        );
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        gameOver = false;
+        score = 0;
+        aiGoals = 0;
+        plGoals = 0;
+        lives = 5;
+        aiY = Math.floor((H - padH) / 2);
+        playerY = Math.floor((H - padH) / 2);
+        resetBall(false);
+        updateHud();
+        draw();
+      }
+
+      function update(dt) {
+        if (gameOver) { return; }
+        if (servePause > 0) {
+          servePause -= dt;
+          return;
+        }
+
+        var aiCenter = aiY + padH / 2;
+        var aiSpeed = 140 + Math.min(score * 1.4, 120);
+        if (ball.vx < 0) {
+          if (aiCenter < ball.y - 6) { aiY += aiSpeed * dt; }
+          else if (aiCenter > ball.y + 6) { aiY -= aiSpeed * dt; }
+        } else {
+          var midY = H / 2;
+          if (aiCenter < midY - 8) { aiY += aiSpeed * 0.4 * dt; }
+          else if (aiCenter > midY + 8) { aiY -= aiSpeed * 0.4 * dt; }
+        }
+        if (aiY < 4) { aiY = 4; }
+        if (aiY + padH > H - 4) { aiY = H - 4 - padH; }
+
+        ball.x += ball.vx * dt;
+        ball.y += ball.vy * dt;
+
+        if (ball.y - ball.r < 0) {
+          ball.y = ball.r;
+          ball.vy = Math.abs(ball.vy);
+        } else if (ball.y + ball.r > H) {
+          ball.y = H - ball.r;
+          ball.vy = -Math.abs(ball.vy);
+        }
+
+        var aiX = 16;
+        if (ball.vx < 0 &&
+            ball.x - ball.r <= aiX + padW &&
+            ball.x + ball.r >= aiX &&
+            ball.y + ball.r >= aiY &&
+            ball.y - ball.r <= aiY + padH) {
+          ball.x = aiX + padW + ball.r;
+          var hitA = ((ball.y - (aiY + padH / 2)) / (padH / 2));
+          var spdA = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy) * 1.02;
+          if (spdA > 360) { spdA = 360; }
+          ball.vx = Math.abs(Math.cos(hitA * 0.75) * spdA);
+          ball.vy = Math.sin(hitA * 0.75) * spdA;
+        }
+
+        var plX = W - 16 - padW;
+        if (ball.vx > 0 &&
+            ball.x + ball.r >= plX &&
+            ball.x - ball.r <= plX + padW &&
+            ball.y + ball.r >= playerY &&
+            ball.y - ball.r <= playerY + padH) {
+          ball.x = plX - ball.r;
+          var hitP = ((ball.y - (playerY + padH / 2)) / (padH / 2));
+          var spdP = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy) * 1.03;
+          if (spdP > 380) { spdP = 380; }
+          ball.vx = -Math.abs(Math.cos(hitP * 0.8) * spdP);
+          ball.vy = Math.sin(hitP * 0.8) * spdP;
+          score += 1;
+          updateHud();
+        }
+
+        if (ball.x < -10) {
+          score += 10;
+          plGoals++;
+          updateHud();
+          resetBall(false);
+        } else if (ball.x > W + 10) {
+          aiGoals++;
+          lives--;
+          updateHud();
+          if (lives <= 0) {
+            endGame();
+          } else {
+            resetBall(true);
+          }
+        }
+      }
+
+      function draw() {
+        if (!ctx) { return; }
+
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.fillStyle = '#444444';
+        ctx.font = 'bold 34px "Courier New", Courier, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(aiGoals), Math.floor(W * 0.28), 44);
+        ctx.fillText(String(plGoals), Math.floor(W * 0.72), 44);
+
+        ctx.fillStyle = '#ffffff';
+        var cx = Math.floor(W / 2) - 1;
+        for (var y = 6; y < H - 6; y += 16) {
+          ctx.fillRect(cx, y, 2, 8);
+        }
+
+        ctx.fillRect(16, Math.floor(aiY), padW, padH);
+        ctx.fillRect(W - 16 - padW, Math.floor(playerY), padW, padH);
+
+        ctx.fillRect(Math.floor(ball.x - ball.r), Math.floor(ball.y - ball.r), ball.r * 2, ball.r * 2);
+      }
+
+      function handleRightTouch(clientX, clientY) {
+        var rect = areaEl.getBoundingClientRect();
+        var lx = clientX - rect.left;
+        var ly = clientY - rect.top;
+        if (lx < rect.width * 0.45) { return; }
+        playerY = ly - padH / 2;
+        if (playerY < 4) { playerY = 4; }
+        if (playerY + padH > H - 4) { playerY = H - 4 - padH; }
+      }
+
+      function loop(now) {
+        if (!lastTime) { lastTime = now; }
+        var dt = (now - lastTime) / 1000;
+        if (dt > 0.05) { dt = 0.05; }
+        lastTime = now;
+        update(dt);
+        draw();
+        PocketPlay.raf(loop);
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+
+      areaEl.addEventListener('touchstart', function (e) {
+        e.preventDefault();
+        lastTouch = Date.now();
+        for (var i = 0; i < e.touches.length; i++) {
+          handleRightTouch(e.touches[i].clientX, e.touches[i].clientY);
+        }
+      }, false);
+      areaEl.addEventListener('touchmove', function (e) {
+        e.preventDefault();
+        for (var i = 0; i < e.touches.length; i++) {
+          handleRightTouch(e.touches[i].clientX, e.touches[i].clientY);
+        }
+      }, false);
+      areaEl.addEventListener('touchend', function (e) {
+        e.preventDefault();
+      }, false);
+
+      var dragging = false;
+      areaEl.addEventListener('mousedown', function (e) {
+        if (Date.now() - lastTouch < 500) { return; }
+        dragging = true;
+        handleRightTouch(e.clientX, e.clientY);
+      }, false);
+      areaEl.addEventListener('mousemove', function (e) {
+        if (dragging) {
+          handleRightTouch(e.clientX, e.clientY);
+        }
+      }, false);
+      window.addEventListener('mouseup', function () { dragging = false; }, false);
+
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+      window.addEventListener('resize', layout, false);
+      window.addEventListener('orientationchange', function () {
+        window.setTimeout(layout, 120);
+      }, false);
+
+      layout();
+      resetGame();
+      PocketPlay.raf(loop);
+    })();
+    </script>
+</body>
+</html>

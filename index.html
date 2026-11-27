@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Pocket Play</title>
+  <style>
+    body {
+      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      margin: 0;
+      padding: 14px 14px 80px 14px;
+      background: #ffffff;
+      color: #111111;
+      -webkit-text-size-adjust: 100%;
+    }
+    h1 {
+      font-size: 20px;
+      margin: 0 0 12px 0;
+    }
+    ol {
+      margin: 0;
+      padding-left: 22px;
+    }
+    li {
+      margin: 9px 0;
+      font-size: 16px;
+      line-height: 22px;
+    }
+    a {
+      color: #0044cc;
+    }
+    .best {
+      color: #666666;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Pocket Play</h1>
+  <ol id="game-list">
+    <li><a href="games/block-drop.html" data-game="block-drop" data-prefix="Best: " data-suffix="">Block Drop</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/aero-wing.html" data-game="aero-wing" data-prefix="Best: " data-suffix="">Aero Wing</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/pixel-runner.html" data-game="pixel-runner" data-prefix="Best: " data-suffix="">Pixel Runner</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/track-drift.html" data-game="track-drift" data-prefix="Best: " data-suffix="">Track Drift</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/grid-serpent.html" data-game="grid-serpent" data-prefix="Best: " data-suffix="">Grid Serpent</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/mine-grid.html" data-game="mine-grid" data-prefix="Best: " data-suffix="s">Mine Grid</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/slide-15.html" data-game="slide-15" data-prefix="Best: " data-suffix=" mv">Slide 15</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/xo-arena.html" data-game="xo-arena" data-prefix="AI Wins: " data-suffix="">X-O Arena</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/tile-2048.html" data-game="tile-2048" data-prefix="Best: " data-suffix="">Tile 2048</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/retro-paddle.html" data-game="retro-paddle" data-prefix="Best: " data-suffix="">Retro Paddle</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/stack-tower.html" data-game="stack-tower" data-prefix="Best: " data-suffix=" fl">Stack Tower</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/pin-dart.html" data-game="pin-dart" data-prefix="Best: " data-suffix="">Pin Dart</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/shape-slash.html" data-game="shape-slash" data-prefix="Best: " data-suffix="">Shape Slash</a> <span class="best" data-best-slot="1"></span></li>
+    <li><a href="games/sky-jump.html" data-game="sky-jump" data-prefix="Best: " data-suffix="">Sky Jump</a> <span class="best" data-best-slot="1"></span></li>
+  </ol>
+
+  <script src="assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      function refreshBestScores() {
+        var links = document.querySelectorAll('#game-list a[data-game]');
+        for (var i = 0; i < links.length; i++) {
+          var link = links[i];
+          var slug = link.getAttribute('data-game');
+          var prefix = link.getAttribute('data-prefix') || '';
+          var suffix = link.getAttribute('data-suffix') || '';
+          var slot = link.parentNode.querySelector('[data-best-slot]');
+          if (!slot || !slug) { continue; }
+          if (slug === 'mine-grid') {
+            var bBeg = PocketPlay.getBest('mine-grid');
+            var bInt = PocketPlay.getBest('mine-grid-int');
+            var bExp = PocketPlay.getBest('mine-grid-exp');
+            var parts = [];
+            if (bBeg !== null) { parts.push('Beg: ' + bBeg + 's'); }
+            if (bInt !== null) { parts.push('Int: ' + bInt + 's'); }
+            if (bExp !== null) { parts.push('Exp: ' + bExp + 's'); }
+            if (parts.length === 1 && bBeg !== null) {
+              slot.innerHTML = '(Best Time: ' + bBeg + 's)';
+            } else if (parts.length > 0) {
+              slot.innerHTML = '(Best: ' + parts.join(', ') + ')';
+            } else {
+              slot.innerHTML = '';
+            }
+            continue;
+          }
+          var best = PocketPlay.getBest(slug);
+          if (best !== null) {
+            slot.innerHTML = '(' + prefix + best + suffix + ')';
+          } else {
+            slot.innerHTML = '';
+          }
+        }
+      }
+
+      document.addEventListener('DOMContentLoaded', refreshBestScores, false);
+      window.addEventListener('pageshow', refreshBestScores, false);
+    })();
+    </script>
+</body>
+</html>

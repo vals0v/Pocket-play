@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Block Drop — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage { background-color: #181818; color: #f5f5f5; }
+    .topbar { background-color: #222222; border-bottom: 2px solid #3a3a3a; }
+    .topbar-stats strong { color: #ffea00; }
+    .bd-area {
+      position: absolute;
+      top: 6px;
+      left: 0;
+      right: 0;
+      bottom: 112px;
+      text-align: center;
+    }
+    .bd-board-box {
+      display: inline-block;
+      vertical-align: top;
+      background-color: #000000;
+      border: 2px solid #555555;
+    }
+    .bd-side {
+      display: inline-block;
+      vertical-align: top;
+      width: 92px;
+      margin-left: 8px;
+      text-align: left;
+    }
+    .bd-card {
+      background-color: #0e0e0e;
+      border: 1px solid #444444;
+      padding: 5px 6px;
+      margin-bottom: 6px;
+    }
+    .bd-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      color: #aaaaaa;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+    .bd-val {
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .bd-dock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 112px;
+      padding: 6px 8px 8px 70px;
+      background-color: #181818;
+      border-top: 1px solid #333333;
+    }
+    .bd-row {
+      width: 100%;
+      display: table;
+      table-layout: fixed;
+      margin-bottom: 6px;
+    }
+    .bd-row-last {
+      margin-bottom: 0;
+    }
+    .bd-cell {
+      display: table-cell;
+      padding: 0 3px;
+    }
+    .bd-btn {
+      width: 100%;
+      height: 46px;
+      line-height: 44px;
+      font-size: 12px;
+      background-color: #333333;
+      border: 1px solid #555555;
+      color: #ffffff;
+    }
+    .bd-btn.btn-primary {
+      background-color: #2979ff;
+      border-color: #5393ff;
+    }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">BLOCK DROP</span>
+        <span class="topbar-stats">LV <strong id="hud-level">1</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="bd-area" id="bd-area">
+        <div class="bd-board-box"><canvas id="board-canvas"></canvas></div><div class="bd-side">
+          <div class="bd-card">
+            <div class="bd-lbl">NEXT</div>
+            <canvas id="next-canvas"></canvas>
+          </div>
+          <div class="bd-card">
+            <div class="bd-lbl">SCORE</div>
+            <div class="bd-val" id="hud-score">0</div>
+          </div>
+          <div class="bd-card">
+            <div class="bd-lbl">LINES</div>
+            <div class="bd-val" id="hud-lines">0</div>
+          </div>
+          <div class="bd-card">
+            <div class="bd-lbl">BEST</div>
+            <div class="bd-val" id="hud-best">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bd-dock">
+        <div class="bd-row">
+          <div class="bd-cell"><button type="button" class="btn bd-btn" id="btn-left">◀ LEFT</button></div>
+          <div class="bd-cell"><button type="button" class="btn bd-btn" id="btn-down">▼ DOWN</button></div>
+          <div class="bd-cell"><button type="button" class="btn bd-btn" id="btn-right">▶ RIGHT</button></div>
+        </div>
+        <div class="bd-row bd-row-last">
+          <div class="bd-cell"><button type="button" class="btn btn-primary bd-btn" id="btn-rot">↻ ROTATE</button></div>
+          <div class="bd-cell"><button type="button" class="btn bd-btn" id="btn-drop">⤓ DROP</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">GAME OVER</h2>
+        <p class="modal-score" id="ov-score">SCORE: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'block-drop';
+      var COLS = 10;
+      var ROWS = 20;
+
+      var SHAPES = [
+        null,
+        [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+        [[2,2],[2,2]],
+        [[0,3,0],[3,3,3],[0,0,0]],
+        [[0,4,4],[4,4,0],[0,0,0]],
+        [[5,5,0],[0,5,5],[0,0,0]],
+        [[6,0,0],[6,6,6],[0,0,0]],
+        [[0,0,7],[7,7,7],[0,0,0]]
+      ];
+
+      var BLOCK_THEME = [
+        null,
+        { fill: '#00e5ff', hi: '#84ffff', lo: '#00838f' },
+        { fill: '#ffea00', hi: '#ffff8d', lo: '#f57f17' },
+        { fill: '#aa00ff', hi: '#e040fb', lo: '#4a148c' },
+        { fill: '#00e676', hi: '#69f0ae', lo: '#1b5e20' },
+        { fill: '#ff1744', hi: '#ff8a80', lo: '#b71c1c' },
+        { fill: '#2979ff', hi: '#82b1ff', lo: '#0d47a1' },
+        { fill: '#ff9100', hi: '#ffd180', lo: '#e65100' }
+      ];
+
+      var areaEl = document.getElementById('bd-area');
+      var boardCanvas = document.getElementById('board-canvas');
+      var nextCanvas = document.getElementById('next-canvas');
+      var scoreEl = document.getElementById('hud-score');
+      var linesEl = document.getElementById('hud-lines');
+      var levelEl = document.getElementById('hud-level');
+      var bestEl = document.getElementById('hud-best');
+
+      var cellSize = 14;
+      var boardCtx = null;
+      var nextCtx = null;
+      var grid = [];
+      var bag = [];
+      var piece = null;
+      var nextType = 1;
+      var score = 0;
+      var lines = 0;
+      var level = 1;
+      var gameOver = false;
+      var lastTime = 0;
+      var dropAccum = 0;
+      var holdTimer = null;
+
+      function cloneMatrix(m) {
+        var out = [];
+        for (var r = 0; r < m.length; r++) {
+          var row = [];
+          for (var c = 0; c < m[r].length; c++) {
+            row.push(m[r][c]);
+          }
+          out.push(row);
+        }
+        return out;
+      }
+
+      function createGrid() {
+        var g = [];
+        for (var r = 0; r < ROWS; r++) {
+          var row = [];
+          for (var c = 0; c < COLS; c++) {
+            row.push(0);
+          }
+          g.push(row);
+        }
+        return g;
+      }
+
+      function refillBag() {
+        var items = [1, 2, 3, 4, 5, 6, 7];
+        for (var i = items.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var tmp = items[i];
+          items[i] = items[j];
+          items[j] = tmp;
+        }
+        for (var k = 0; k < items.length; k++) {
+          bag.push(items[k]);
+        }
+      }
+
+      function popType() {
+        if (bag.length === 0) {
+          refillBag();
+        }
+        return bag.shift();
+      }
+
+      function collide(mat, px, py) {
+        for (var r = 0; r < mat.length; r++) {
+          for (var c = 0; c < mat[r].length; c++) {
+            if (!mat[r][c]) { continue; }
+            var gx = px + c;
+            var gy = py + r;
+            if (gx < 0 || gx >= COLS || gy >= ROWS) {
+              return true;
+            }
+            if (gy >= 0 && grid[gy][gx]) {
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      function spawnPiece() {
+        var t = nextType;
+        nextType = popType();
+        var mat = cloneMatrix(SHAPES[t]);
+        var px = Math.floor((COLS - mat[0].length) / 2);
+        var py = (t === 1) ? -1 : 0;
+        piece = { type: t, mat: mat, x: px, y: py };
+        if (collide(piece.mat, piece.x, piece.y)) {
+          piece.y = -2;
+          if (collide(piece.mat, piece.x, piece.y)) {
+            triggerGameOver();
+          }
+        }
+        drawNext();
+      }
+
+      function rotateMatrix(mat) {
+        var n = mat.length;
+        var res = [];
+        for (var r = 0; r < n; r++) {
+          var row = [];
+          for (var c = 0; c < n; c++) {
+            row.push(mat[n - 1 - c][r]);
+          }
+          res.push(row);
+        }
+        return res;
+      }
+
+      function movePiece(dx, dy) {
+        if (gameOver || !piece) { return false; }
+        if (!collide(piece.mat, piece.x + dx, piece.y + dy)) {
+          piece.x += dx;
+          piece.y += dy;
+          return true;
+        }
+        return false;
+      }
+
+      function rotatePiece() {
+        if (gameOver || !piece) { return; }
+        var rot = rotateMatrix(piece.mat);
+        var kicks = [0, -1, 1, -2, 2];
+        for (var i = 0; i < kicks.length; i++) {
+          if (!collide(rot, piece.x + kicks[i], piece.y)) {
+            piece.mat = rot;
+            piece.x += kicks[i];
+            return;
+          }
+        }
+      }
+
+      function lockPiece() {
+        var topped = false;
+        for (var r = 0; r < piece.mat.length; r++) {
+          for (var c = 0; c < piece.mat[r].length; c++) {
+            if (!piece.mat[r][c]) { continue; }
+            var gy = piece.y + r;
+            var gx = piece.x + c;
+            if (gy < 0) {
+              topped = true;
+            } else {
+              grid[gy][gx] = piece.type;
+            }
+          }
+        }
+        if (topped) {
+          triggerGameOver();
+          return;
+        }
+        clearLines();
+        spawnPiece();
+      }
+
+      function clearLines() {
+        var cleared = 0;
+        for (var r = ROWS - 1; r >= 0; r--) {
+          var full = true;
+          for (var c = 0; c < COLS; c++) {
+            if (!grid[r][c]) {
+              full = false;
+              break;
+            }
+          }
+          if (full) {
+            grid.splice(r, 1);
+            var empty = [];
+            for (var k = 0; k < COLS; k++) { empty.push(0); }
+            grid.unshift(empty);
+            cleared++;
+            r++;
+          }
+        }
+        if (cleared > 0) {
+          var pts = [0, 100, 300, 500, 800];
+          score += pts[cleared] * level;
+          lines += cleared;
+          level = Math.floor(lines / 10) + 1;
+          updateHud();
+        }
+      }
+
+      function hardDrop() {
+        if (gameOver || !piece) { return; }
+        var dropped = 0;
+        while (movePiece(0, 1)) {
+          dropped++;
+        }
+        score += dropped * 2;
+        updateHud();
+        lockPiece();
+        dropAccum = 0;
+      }
+
+      function stepDown(fromPlayer) {
+        if (gameOver || !piece) { return; }
+        if (movePiece(0, 1)) {
+          if (fromPlayer) {
+            score += 1;
+            updateHud();
+          }
+        } else {
+          lockPiece();
+        }
+      }
+
+      function updateHud() {
+        scoreEl.innerHTML = String(score);
+        linesEl.innerHTML = String(lines);
+        levelEl.innerHTML = String(level);
+        var b = PocketPlay.getBest(GAME_ID);
+        bestEl.innerHTML = String(b !== null && b > score ? b : score);
+      }
+
+      function triggerGameOver() {
+        gameOver = true;
+        clearHold();
+        var res = PocketPlay.setBest(GAME_ID, score, false);
+        PocketPlay.showOverlay(
+          'GAME OVER',
+          'SCORE: ' + score,
+          'BEST: ' + res.best,
+          res.isNew
+        );
+      }
+
+      function layout() {
+        var aw = areaEl.clientWidth || 320;
+        var ah = areaEl.clientHeight || 300;
+        var maxByH = Math.floor((ah - 8) / ROWS);
+        var maxByW = Math.floor((aw - 114) / COLS);
+        cellSize = maxByH < maxByW ? maxByH : maxByW;
+        if (cellSize < 10) { cellSize = 10; }
+        if (cellSize > 22) { cellSize = 22; }
+        var info = PocketPlay.sizeCanvas(boardCanvas, cellSize * COLS, cellSize * ROWS);
+        boardCtx = info.ctx;
+        var nInfo = PocketPlay.sizeCanvas(nextCanvas, 64, 48);
+        nextCtx = nInfo.ctx;
+        drawNext();
+        drawBoard();
+      }
+
+      function drawCell(ctx, x, y, size, typeId) {
+        var th = BLOCK_THEME[typeId];
+        if (!th) { return; }
+        PocketPlay.drawBevelRect(ctx, x + 1, y + 1, size - 2, size - 2, th.fill, th.hi, th.lo);
+      }
+
+      function drawNext() {
+        if (!nextCtx) { return; }
+        nextCtx.fillStyle = '#000000';
+        nextCtx.fillRect(0, 0, 64, 48);
+        var mat = SHAPES[nextType];
+        if (!mat) { return; }
+        var s = 11;
+        var mw = mat[0].length * s;
+        var mh = mat.length * s;
+        var ox = Math.floor((64 - mw) / 2);
+        var oy = Math.floor((48 - mh) / 2);
+        for (var r = 0; r < mat.length; r++) {
+          for (var c = 0; c < mat[r].length; c++) {
+            if (mat[r][c]) {
+              drawCell(nextCtx, ox + c * s, oy + r * s, s, nextType);
+            }
+          }
+        }
+      }
+
+      function drawBoard() {
+        if (!boardCtx || !grid || grid.length < ROWS) { return; }
+        var w = COLS * cellSize;
+        var h = ROWS * cellSize;
+        boardCtx.fillStyle = '#000000';
+        boardCtx.fillRect(0, 0, w, h);
+
+        boardCtx.strokeStyle = '#141414';
+        boardCtx.lineWidth = 1;
+        boardCtx.beginPath();
+        for (var c = 1; c < COLS; c++) {
+          boardCtx.moveTo(c * cellSize + 0.5, 0);
+          boardCtx.lineTo(c * cellSize + 0.5, h);
+        }
+        for (var r = 1; r < ROWS; r++) {
+          boardCtx.moveTo(0, r * cellSize + 0.5);
+          boardCtx.lineTo(w, r * cellSize + 0.5);
+        }
+        boardCtx.stroke();
+
+        for (var gr = 0; gr < ROWS; gr++) {
+          for (var gc = 0; gc < COLS; gc++) {
+            if (grid[gr][gc]) {
+              drawCell(boardCtx, gc * cellSize, gr * cellSize, cellSize, grid[gr][gc]);
+            }
+          }
+        }
+
+        if (piece && !gameOver) {
+          var ghostY = piece.y;
+          while (!collide(piece.mat, piece.x, ghostY + 1)) {
+            ghostY++;
+          }
+          boardCtx.strokeStyle = '#555555';
+          boardCtx.lineWidth = 1;
+          for (var pr = 0; pr < piece.mat.length; pr++) {
+            for (var pc = 0; pc < piece.mat[pr].length; pc++) {
+              if (!piece.mat[pr][pc]) { continue; }
+              var gy = ghostY + pr;
+              if (gy >= 0) {
+                boardCtx.strokeRect(
+                  (piece.x + pc) * cellSize + 1.5,
+                  gy * cellSize + 1.5,
+                  cellSize - 3,
+                  cellSize - 3
+                );
+              }
+            }
+          }
+          for (var ar = 0; ar < piece.mat.length; ar++) {
+            for (var ac = 0; ac < piece.mat[ar].length; ac++) {
+              if (!piece.mat[ar][ac]) { continue; }
+              var py = piece.y + ar;
+              if (py >= 0) {
+                drawCell(boardCtx, (piece.x + ac) * cellSize, py * cellSize, cellSize, piece.type);
+              }
+            }
+          }
+        }
+      }
+
+      function tick(now) {
+        var t = (typeof now === 'number' && !isNaN(now)) ? now : Date.now();
+        if (!lastTime) { lastTime = t; }
+        var dt = t - lastTime;
+        if (dt < 0) { dt = 0; }
+        if (dt > 100) { dt = 100; }
+        lastTime = t;
+
+        if (!gameOver) {
+          var interval = 750 - (level - 1) * 60;
+          if (interval < 120) { interval = 120; }
+          dropAccum += dt;
+          if (dropAccum >= interval) {
+            dropAccum = 0;
+            stepDown(false);
+          }
+        }
+        drawBoard();
+        PocketPlay.raf(tick);
+      }
+
+      function clearHold() {
+        if (holdTimer) {
+          window.clearInterval(holdTimer);
+          holdTimer = null;
+        }
+      }
+
+      function startHold(fn, ms) {
+        clearHold();
+        fn();
+        holdTimer = window.setInterval(fn, ms);
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        grid = createGrid();
+        bag = [];
+        score = 0;
+        lines = 0;
+        level = 1;
+        gameOver = false;
+        lastTime = 0;
+        dropAccum = 0;
+        nextType = popType();
+        spawnPiece();
+        updateHud();
+        drawBoard();
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+
+      PocketPlay.bindHold(document.getElementById('btn-left'), function () {
+        startHold(function () { movePiece(-1, 0); }, 115);
+      }, clearHold);
+
+      PocketPlay.bindHold(document.getElementById('btn-right'), function () {
+        startHold(function () { movePiece(1, 0); }, 115);
+      }, clearHold);
+
+      PocketPlay.bindHold(document.getElementById('btn-down'), function () {
+        startHold(function () { stepDown(true); }, 65);
+      }, clearHold);
+
+      PocketPlay.bindTap(document.getElementById('btn-rot'), rotatePiece);
+      PocketPlay.bindTap(document.getElementById('btn-drop'), hardDrop);
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+
+      document.addEventListener('keydown', function (e) {
+        if (gameOver) { return; }
+        if (e.keyCode === 37) { e.preventDefault(); movePiece(-1, 0); }
+        else if (e.keyCode === 39) { e.preventDefault(); movePiece(1, 0); }
+        else if (e.keyCode === 40) { e.preventDefault(); stepDown(true); }
+        else if (e.keyCode === 38) { e.preventDefault(); rotatePiece(); }
+        else if (e.keyCode === 32) { e.preventDefault(); hardDrop(); }
+      }, false);
+
+      window.addEventListener('resize', layout, false);
+      window.addEventListener('orientationchange', function () {
+        window.setTimeout(layout, 120);
+      }, false);
+
+      grid = createGrid();
+      resetGame();
+      layout();
+      drawNext();
+      drawBoard();
+      PocketPlay.raf(tick);
+    })();
+    </script>
+</body>
+</html>

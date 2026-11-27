@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Stack Tower — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage { background-color: #232946; color: #fffffe; }
+    .topbar { background-color: #1a1f36; border-bottom: 2px solid #39426b; }
+    .topbar-stats strong { color: #ffd166; }
+    .btn-menu { background-color: #39426b; border: 1px solid #6b76a8; color: #fffffe; }
+    .st-wrap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 68px;
+    }
+    .safe-bottom { background-color: #232946; border-top: 1px solid #39426b; }
+    .safe-hint { color: #b8c1ec; }
+    .modal { background-color: #1a1f36; border: 2px solid #eebbc3; color: #fffffe; }
+    .modal .btn-primary { background-color: #ff6b6b; border-color: #ff6b6b; color: #ffffff; }
+    .modal .modal-btn-last { background-color: #232946; border-color: #5c6794; color: #b8c1ec; }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">STACK TOWER</span>
+        <span class="topbar-stats">FLOOR <strong id="hud-score">0</strong> · BEST <strong id="hud-best">0</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="st-wrap" id="play-area">
+        <canvas id="game-canvas" class="play-canvas"></canvas>
+      </div>
+      <div class="safe-bottom">
+        <div class="safe-hint">TAP PLAYFIELD TO DROP BLOCK</div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">TOWER FELL</h2>
+        <p class="modal-score" id="ov-score">FLOOR: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'stack-tower';
+      var BLOCK_H = 22;
+
+      var PALETTE = [
+        { fill: '#ff6b6b', top: '#ff9b9b' },
+        { fill: '#ff9e6d', top: '#ffc3a3' },
+        { fill: '#ffd166', top: '#ffe4a3' },
+        { fill: '#4ecdc4', top: '#8be0da' },
+        { fill: '#45b7d1', top: '#85d2e3' },
+        { fill: '#8e7dbe', top: '#b7add6' }
+      ];
+
+      var areaEl = document.getElementById('play-area');
+      var canvas = document.getElementById('game-canvas');
+      var scoreEl = document.getElementById('hud-score');
+      var bestEl = document.getElementById('hud-best');
+
+      var ctx = null;
+      var W = 320;
+      var H = 350;
+
+      var blocks = [];
+      var falling = [];
+      var active = null;
+      var cameraY = 0;
+      var targetCameraY = 0;
+      var score = 0;
+      var perfectFlash = 0;
+      var gameOver = false;
+      var lastTime = 0;
+
+      function updateHud() {
+        scoreEl.innerHTML = String(score);
+        var b = PocketPlay.getBest(GAME_ID);
+        bestEl.innerHTML = String(b !== null && b > score ? b : score);
+      }
+
+      function layout() {
+        var cw = areaEl.clientWidth || 320;
+        var ch = areaEl.clientHeight || 350;
+        var info = PocketPlay.sizeCanvas(canvas, cw, ch);
+        ctx = info.ctx;
+        W = info.w;
+        H = info.h;
+        if (blocks.length === 0) {
+          resetGame();
+        } else {
+          draw();
+        }
+      }
+
+      function themeFor(idx) {
+        return PALETTE[idx % PALETTE.length];
+      }
+
+      function spawnActive() {
+        var top = blocks[blocks.length - 1];
+        var level = blocks.length;
+        var spd = 125 + Math.min(level * 9, 235);
+        var startLeft = level % 2 === 1;
+        active = {
+          x: startLeft ? 8 : W - top.w - 8,
+          y: top.y - BLOCK_H,
+          w: top.w,
+          dir: startLeft ? 1 : -1,
+          speed: spd,
+          theme: themeFor(level)
+        };
+        var desiredScreenY = Math.floor(H * 0.56);
+        var topScreenY = active.y + cameraY;
+        if (topScreenY < desiredScreenY) {
+          targetCameraY = desiredScreenY - active.y;
+        }
+      }
+
+      function placeBlock() {
+        if (gameOver || !active) { return; }
+        var top = blocks[blocks.length - 1];
+        var dx = active.x - top.x;
+
+        if (Math.abs(dx) <= 3) {
+          blocks.push({
+            x: top.x,
+            y: active.y,
+            w: top.w,
+            theme: active.theme
+          });
+          perfectFlash = 0.25;
+          score++;
+          updateHud();
+          spawnActive();
+          return;
+        }
+
+        var overlapLeft = Math.max(active.x, top.x);
+        var overlapRight = Math.min(active.x + active.w, top.x + top.w);
+        var overlapW = overlapRight - overlapLeft;
+
+        if (overlapW <= 0) {
+          falling.push({
+            x: active.x,
+            y: active.y,
+            w: active.w,
+            vy: 0,
+            theme: { fill: '#ef4444', top: '#fca5a5' }
+          });
+          active = null;
+          endGame();
+          return;
+        }
+
+        var cutW = active.w - overlapW;
+        var cutX = active.x < top.x ? active.x : overlapRight;
+        falling.push({
+          x: cutX,
+          y: active.y,
+          w: cutW,
+          vy: 15,
+          theme: active.theme
+        });
+
+        blocks.push({
+          x: overlapLeft,
+          y: active.y,
+          w: overlapW,
+          theme: active.theme
+        });
+        score++;
+        updateHud();
+        spawnActive();
+      }
+
+      function endGame() {
+        gameOver = true;
+        var res = PocketPlay.setBest(GAME_ID, score, false);
+        updateHud();
+        window.setTimeout(function () {
+          PocketPlay.showOverlay(
+            'TOWER FELL',
+            'FLOOR: ' + score,
+            'BEST: ' + res.best,
+            res.isNew
+          );
+        }, 240);
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        gameOver = false;
+        score = 0;
+        perfectFlash = 0;
+        falling = [];
+        cameraY = 0;
+        targetCameraY = 0;
+        var baseW = Math.min(180, Math.floor(W * 0.56));
+        blocks = [{
+          x: Math.floor((W - baseW) / 2),
+          y: H - BLOCK_H - 18,
+          w: baseW,
+          theme: themeFor(0)
+        }];
+        spawnActive();
+        updateHud();
+        draw();
+      }
+
+      function update(dt) {
+        cameraY += (targetCameraY - cameraY) * Math.min(1, dt * 8);
+        if (perfectFlash > 0) {
+          perfectFlash -= dt;
+        }
+
+        if (!gameOver && active) {
+          active.x += active.dir * active.speed * dt;
+          if (active.x <= 6) {
+            active.x = 6;
+            active.dir = 1;
+          } else if (active.x + active.w >= W - 6) {
+            active.x = W - 6 - active.w;
+            active.dir = -1;
+          }
+        }
+
+        for (var i = falling.length - 1; i >= 0; i--) {
+          var f = falling[i];
+          f.vy += 680 * dt;
+          f.y += f.vy * dt;
+          if (f.y + cameraY > H + 40) {
+            falling.splice(i, 1);
+          }
+        }
+      }
+
+      function drawSlab(x, y, w, th) {
+        var rx = Math.floor(x);
+        var ry = Math.floor(y);
+        var rw = Math.floor(w);
+        ctx.fillStyle = th.fill;
+        ctx.fillRect(rx, ry, rw, BLOCK_H);
+        ctx.fillStyle = th.top;
+        ctx.fillRect(rx, ry, rw, 4);
+      }
+
+      function draw() {
+        if (!ctx) { return; }
+        ctx.fillStyle = '#232946';
+        ctx.fillRect(0, 0, W, H);
+
+        for (var i = 0; i < blocks.length; i++) {
+          var b = blocks[i];
+          var sy = b.y + cameraY;
+          if (sy > H + 30 || sy + BLOCK_H < -30) { continue; }
+          drawSlab(b.x, sy, b.w, b.theme);
+        }
+
+        if (perfectFlash > 0 && blocks.length > 0) {
+          var tb = blocks[blocks.length - 1];
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(Math.floor(tb.x) - 1, Math.floor(tb.y + cameraY) - 1, Math.floor(tb.w) + 2, BLOCK_H + 1);
+          ctx.fillStyle = '#ffd166';
+          ctx.font = 'bold 13px -apple-system, Helvetica Neue, Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('PERFECT!', Math.floor(tb.x + tb.w / 2), Math.floor(tb.y + cameraY) - 6);
+        }
+
+        if (active) {
+          drawSlab(active.x, active.y + cameraY, active.w, active.theme);
+        }
+
+        for (var j = 0; j < falling.length; j++) {
+          var f = falling[j];
+          drawSlab(f.x, f.y + cameraY, f.w, f.theme);
+        }
+      }
+
+      function loop(now) {
+        if (!lastTime) { lastTime = now; }
+        var dt = (now - lastTime) / 1000;
+        if (dt > 0.05) { dt = 0.05; }
+        lastTime = now;
+        update(dt);
+        draw();
+        PocketPlay.raf(loop);
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+      PocketPlay.bindTap(areaEl, placeBlock);
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+
+      document.addEventListener('keydown', function (e) {
+        if (e.keyCode === 32 || e.keyCode === 13) {
+          e.preventDefault();
+          placeBlock();
+        }
+      }, false);
+
+      window.addEventListener('resize', layout, false);
+      window.addEventListener('orientationchange', function () {
+        window.setTimeout(layout, 120);
+      }, false);
+
+      layout();
+      PocketPlay.raf(loop);
+    })();
+    </script>
+</body>
+</html>

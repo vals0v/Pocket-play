@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Tile 2048 — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage { background-color: #faf8ef; color: #776e65; }
+    .topbar { background-color: #ede0c8; border-bottom: 2px solid #bbada0; color: #776e65; }
+    .topbar-stats strong { color: #776e65; }
+    .btn-menu { background-color: #8f7a66; border: 1px solid #8f7a66; color: #f9f6f2; }
+    .t2-board {
+      width: 244px;
+      height: 244px;
+      margin: 8px auto 0 auto;
+      padding: 6px;
+      background-color: #bbada0;
+      border-radius: 6px;
+      font-size: 0;
+      line-height: 0;
+    }
+    .t2-row {
+      white-space: nowrap;
+      margin-bottom: 6px;
+    }
+    .t2-row-last {
+      margin-bottom: 0;
+    }
+    .t2-cell {
+      display: inline-block;
+      width: 53px;
+      height: 53px;
+      line-height: 53px;
+      margin-right: 6px;
+      background-color: #cdc1b4;
+      border-radius: 4px;
+      text-align: center;
+      font-size: 20px;
+      font-weight: 700;
+      color: #776e65;
+      vertical-align: top;
+    }
+    .t2-cell-last {
+      margin-right: 0;
+    }
+    .t2-pad {
+      position: absolute;
+      right: 12px;
+      bottom: 8px;
+      width: 156px;
+      height: 132px;
+    }
+    .t2-prow {
+      text-align: center;
+      height: 44px;
+    }
+    .t2-pbtn {
+      display: inline-block;
+      width: 48px;
+      height: 40px;
+      line-height: 38px;
+      font-size: 16px;
+      margin: 0 2px;
+      vertical-align: top;
+      background-color: #8f7a66;
+      border-color: #8f7a66;
+      color: #f9f6f2;
+      border-radius: 4px;
+    }
+    .t2-pspacer {
+      display: inline-block;
+      width: 44px;
+      height: 40px;
+      vertical-align: top;
+    }
+    .modal {
+      background-color: #faf8ef;
+      border: 2px solid #bbada0;
+      color: #776e65;
+    }
+    .modal .btn-primary { background-color: #8f7a66; border-color: #8f7a66; color: #f9f6f2; }
+    .modal .modal-btn-last { background-color: #eee4da; border-color: #bbada0; color: #776e65; }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">TILE 2048</span>
+        <span class="topbar-stats">SCORE <strong id="hud-score">0</strong> · BEST <strong id="hud-best">0</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="t2-board" id="t2-board"></div>
+
+      <div class="t2-pad">
+        <div class="t2-prow">
+          <button type="button" class="btn t2-pbtn" id="btn-up">▲</button>
+        </div>
+        <div class="t2-prow">
+          <button type="button" class="btn t2-pbtn" id="btn-left">◀</button><span class="t2-pspacer"></span><button type="button" class="btn t2-pbtn" id="btn-right">▶</button>
+        </div>
+        <div class="t2-prow">
+          <button type="button" class="btn t2-pbtn" id="btn-down">▼</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">NO MOVES</h2>
+        <p class="modal-score" id="ov-score">SCORE: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'tile-2048';
+      var N = 4;
+
+      var TILE_STYLES = {
+        0:    { bg: '#cdc1b4', fg: '#776e65' },
+        2:    { bg: '#eee4da', fg: '#776e65' },
+        4:    { bg: '#ede0c8', fg: '#776e65' },
+        8:    { bg: '#f2b179', fg: '#f9f6f2' },
+        16:   { bg: '#f59563', fg: '#f9f6f2' },
+        32:   { bg: '#f67c5f', fg: '#f9f6f2' },
+        64:   { bg: '#f65e3b', fg: '#f9f6f2' },
+        128:  { bg: '#edcf72', fg: '#f9f6f2' },
+        256:  { bg: '#edcc61', fg: '#f9f6f2' },
+        512:  { bg: '#edc850', fg: '#f9f6f2' },
+        1024: { bg: '#edc53f', fg: '#f9f6f2' },
+        2048: { bg: '#edc22e', fg: '#f9f6f2' }
+      };
+
+      var boardEl = document.getElementById('t2-board');
+      var scoreEl = document.getElementById('hud-score');
+      var bestEl = document.getElementById('hud-best');
+
+      var grid = [];
+      var cellEls = [];
+      var score = 0;
+      var gameOver = false;
+
+      function updateHud() {
+        scoreEl.innerHTML = String(score);
+        var b = PocketPlay.getBest(GAME_ID);
+        bestEl.innerHTML = String(b !== null && b > score ? b : score);
+      }
+
+      function spawnTile() {
+        var empty = [];
+        for (var r = 0; r < N; r++) {
+          for (var c = 0; c < N; c++) {
+            if (grid[r][c] === 0) {
+              empty.push({ r: r, c: c });
+            }
+          }
+        }
+        if (empty.length === 0) { return; }
+        var pick = empty[Math.floor(Math.random() * empty.length)];
+        grid[pick.r][pick.c] = Math.random() < 0.9 ? 2 : 4;
+      }
+
+      function slideLine(line) {
+        var compact = [];
+        for (var i = 0; i < line.length; i++) {
+          if (line[i] !== 0) { compact.push(line[i]); }
+        }
+        var out = [];
+        var gained = 0;
+        var k = 0;
+        while (k < compact.length) {
+          if (k + 1 < compact.length && compact[k] === compact[k + 1]) {
+            var merged = compact[k] * 2;
+            out.push(merged);
+            gained += merged;
+            k += 2;
+          } else {
+            out.push(compact[k]);
+            k += 1;
+          }
+        }
+        while (out.length < N) {
+          out.push(0);
+        }
+        var changed = false;
+        for (var j = 0; j < N; j++) {
+          if (out[j] !== line[j]) { changed = true; break; }
+        }
+        return { line: out, changed: changed, gained: gained };
+      }
+
+      function canMove() {
+        for (var r = 0; r < N; r++) {
+          for (var c = 0; c < N; c++) {
+            if (grid[r][c] === 0) { return true; }
+            if (c + 1 < N && grid[r][c] === grid[r][c + 1]) { return true; }
+            if (r + 1 < N && grid[r][c] === grid[r + 1][c]) { return true; }
+          }
+        }
+        return false;
+      }
+
+      function move(dir) {
+        if (gameOver) { return; }
+        var moved = false;
+        var r, c, line, res;
+
+        if (dir === 'left' || dir === 'right') {
+          for (r = 0; r < N; r++) {
+            line = [];
+            for (c = 0; c < N; c++) {
+              line.push(dir === 'left' ? grid[r][c] : grid[r][N - 1 - c]);
+            }
+            res = slideLine(line);
+            if (res.changed) {
+              moved = true;
+              score += res.gained;
+              for (c = 0; c < N; c++) {
+                grid[r][dir === 'left' ? c : N - 1 - c] = res.line[c];
+              }
+            }
+          }
+        } else {
+          for (c = 0; c < N; c++) {
+            line = [];
+            for (r = 0; r < N; r++) {
+              line.push(dir === 'up' ? grid[r][c] : grid[N - 1 - r][c]);
+            }
+            res = slideLine(line);
+            if (res.changed) {
+              moved = true;
+              score += res.gained;
+              for (r = 0; r < N; r++) {
+                grid[dir === 'up' ? r : N - 1 - r][c] = res.line[r];
+              }
+            }
+          }
+        }
+
+        if (moved) {
+          spawnTile();
+          updateHud();
+          render();
+          if (!canMove()) {
+            gameOver = true;
+            var bestRes = PocketPlay.setBest(GAME_ID, score, false);
+            updateHud();
+            PocketPlay.showOverlay(
+              'NO MOVES',
+              'SCORE: ' + score,
+              'BEST: ' + bestRes.best,
+              bestRes.isNew
+            );
+          }
+        }
+      }
+
+      function render() {
+        for (var r = 0; r < N; r++) {
+          for (var c = 0; c < N; c++) {
+            var val = grid[r][c];
+            var el = cellEls[r][c];
+            var st = TILE_STYLES[val] || { bg: '#3c3a32', fg: '#f9f6f2' };
+            el.style.backgroundColor = st.bg;
+            el.style.color = st.fg;
+            el.style.fontSize = val >= 1024 ? '15px' : (val >= 128 ? '18px' : '21px');
+            el.innerHTML = val === 0 ? '' : String(val);
+          }
+        }
+      }
+
+      function buildDom() {
+        boardEl.innerHTML = '';
+        cellEls = [];
+        for (var r = 0; r < N; r++) {
+          var rowDiv = document.createElement('div');
+          rowDiv.className = 't2-row' + (r === N - 1 ? ' t2-row-last' : '');
+          var rowEls = [];
+          for (var c = 0; c < N; c++) {
+            var cellDiv = document.createElement('div');
+            cellDiv.className = 't2-cell' + (c === N - 1 ? ' t2-cell-last' : '');
+            rowDiv.appendChild(cellDiv);
+            rowEls.push(cellDiv);
+          }
+          boardEl.appendChild(rowDiv);
+          cellEls.push(rowEls);
+        }
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        gameOver = false;
+        score = 0;
+        grid = [
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0]
+        ];
+        spawnTile();
+        spawnTile();
+        updateHud();
+        render();
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+
+      PocketPlay.bindTap(document.getElementById('btn-up'), function () { move('up'); });
+      PocketPlay.bindTap(document.getElementById('btn-down'), function () { move('down'); });
+      PocketPlay.bindTap(document.getElementById('btn-left'), function () { move('left'); });
+      PocketPlay.bindTap(document.getElementById('btn-right'), function () { move('right'); });
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+
+      var sx = 0;
+      var sy = 0;
+      boardEl.addEventListener('touchstart', function (e) {
+        e.preventDefault();
+        if (e.touches.length > 0) {
+          sx = e.touches[0].clientX;
+          sy = e.touches[0].clientY;
+        }
+      }, false);
+      boardEl.addEventListener('touchend', function (e) {
+        e.preventDefault();
+        if (e.changedTouches.length > 0) {
+          var dx = e.changedTouches[0].clientX - sx;
+          var dy = e.changedTouches[0].clientY - sy;
+          if (Math.abs(dx) > 22 || Math.abs(dy) > 22) {
+            if (Math.abs(dx) > Math.abs(dy)) {
+              move(dx > 0 ? 'right' : 'left');
+            } else {
+              move(dy > 0 ? 'down' : 'up');
+            }
+          }
+        }
+      }, false);
+
+      document.addEventListener('keydown', function (e) {
+        if (e.keyCode === 37) { e.preventDefault(); move('left'); }
+        else if (e.keyCode === 38) { e.preventDefault(); move('up'); }
+        else if (e.keyCode === 39) { e.preventDefault(); move('right'); }
+        else if (e.keyCode === 40) { e.preventDefault(); move('down'); }
+      }, false);
+
+      buildDom();
+      resetGame();
+    })();
+    </script>
+</body>
+</html>

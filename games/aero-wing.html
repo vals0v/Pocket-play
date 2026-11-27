@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Aero Wing — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage { background-color: #70c5ce; color: #2c3e50; }
+    .topbar { background-color: #4ec0ca; border-bottom: 2px solid #543847; color: #1b2a34; }
+    .topbar-stats strong { color: #ffffff; }
+    .btn-menu { background-color: #ded895; border: 2px solid #543847; color: #543847; }
+    .aw-wrap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 68px;
+    }
+    .safe-bottom {
+      background-color: #ded895;
+      border-top: 3px solid #543847;
+    }
+    .safe-hint { color: #543847; }
+    .modal {
+      background-color: #ded895;
+      border: 3px solid #543847;
+      color: #543847;
+    }
+    .modal-best { color: #6d4c41; }
+    .modal .btn-primary { background-color: #73bf2e; border: 2px solid #2f4f12; color: #ffffff; }
+    .modal .modal-btn-last { background-color: #f7f0c6; border: 2px solid #543847; color: #543847; }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">AERO WING</span>
+        <span class="topbar-stats">SCORE <strong id="hud-score">0</strong> · BEST <strong id="hud-best">0</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="aw-wrap" id="play-area">
+        <canvas id="game-canvas" class="play-canvas"></canvas>
+      </div>
+      <div class="safe-bottom">
+        <div class="safe-hint">TAP SKY TO FLY</div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">CRASH!</h2>
+        <p class="modal-score" id="ov-score">SCORE: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'aero-wing';
+      var areaEl = document.getElementById('play-area');
+      var canvas = document.getElementById('game-canvas');
+      var scoreEl = document.getElementById('hud-score');
+      var bestEl = document.getElementById('hud-best');
+
+      var ctx = null;
+      var W = 320;
+      var H = 350;
+      var groundH = 22;
+
+      var state = 'ready';
+      var player = { x: 80, y: 160, vy: 0, r: 11 };
+      var pipes = [];
+      var score = 0;
+      var lastTopH = null;
+      var scrollX = 0;
+      var lastTime = 0;
+
+      function updateHud() {
+        scoreEl.innerHTML = String(score);
+        var b = PocketPlay.getBest(GAME_ID);
+        bestEl.innerHTML = String(b !== null && b > score ? b : score);
+      }
+
+      function getPipeBounds() {
+        var playH = H - groundH;
+        var gap = playH < 300 ? 112 : 122;
+        var margin = 38;
+        var minTop = margin;
+        var maxTop = playH - margin - gap;
+        if (maxTop < minTop + 16) { maxTop = minTop + 16; }
+        return { gap: gap, minTop: minTop, maxTop: maxTop };
+      }
+
+      function layout() {
+        var cw = areaEl.clientWidth || 320;
+        var ch = areaEl.clientHeight || 350;
+        var info = PocketPlay.sizeCanvas(canvas, cw, ch);
+        ctx = info.ctx;
+        W = info.w;
+        H = info.h;
+        player.x = Math.floor(W * 0.27);
+        if (lastTopH === null) {
+          var b = getPipeBounds();
+          lastTopH = Math.floor((b.minTop + b.maxTop) / 2);
+        }
+        if (state === 'ready') {
+          player.y = Math.floor((H - groundH) * 0.48);
+        }
+        draw();
+      }
+
+      function spawnPipe() {
+        var b = getPipeBounds();
+        if (lastTopH === null) {
+          lastTopH = Math.floor((b.minTop + b.maxTop) / 2);
+        }
+        var maxDelta = Math.min(78, Math.floor((b.maxTop - b.minTop) * 0.45));
+        var lo = Math.max(b.minTop, lastTopH - maxDelta);
+        var hi = Math.min(b.maxTop, lastTopH + maxDelta);
+        var topH = Math.floor(lo + Math.random() * (hi - lo + 1));
+        lastTopH = topH;
+        pipes.push({
+          x: W + 10,
+          w: 46,
+          topH: topH,
+          gap: b.gap,
+          passed: false
+        });
+      }
+
+      function flap() {
+        if (state === 'over') { return; }
+        if (state === 'ready') {
+          state = 'play';
+          pipes = [];
+          var b = getPipeBounds();
+          lastTopH = Math.floor((b.minTop + b.maxTop) / 2);
+          spawnPipe();
+        }
+        player.vy = -265;
+      }
+
+      function endGame() {
+        state = 'over';
+        var res = PocketPlay.setBest(GAME_ID, score, false);
+        updateHud();
+        PocketPlay.showOverlay(
+          'CRASH!',
+          'SCORE: ' + score,
+          'BEST: ' + res.best,
+          res.isNew
+        );
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        state = 'ready';
+        score = 0;
+        pipes = [];
+        var b = getPipeBounds();
+        lastTopH = Math.floor((b.minTop + b.maxTop) / 2);
+        player.vy = 0;
+        player.y = Math.floor((H - groundH) * 0.48);
+        updateHud();
+        draw();
+      }
+
+      function update(dt) {
+        if (state === 'over') { return; }
+        var speed = 132 + (score > 30 ? 30 : score);
+        scrollX = (scrollX + speed * dt) % 24;
+        if (state !== 'play') { return; }
+
+        var gravity = 700;
+        player.vy += gravity * dt;
+        if (player.vy > 400) { player.vy = 400; }
+        player.y += player.vy * dt;
+
+        if (player.y - player.r < 0) {
+          player.y = player.r;
+          player.vy = 0;
+        }
+        if (player.y + player.r >= H - groundH) {
+          player.y = H - groundH - player.r;
+          endGame();
+          return;
+        }
+
+        if (pipes.length === 0 || (W - pipes[pipes.length - 1].x) >= 195) {
+          spawnPipe();
+        }
+
+        for (var i = pipes.length - 1; i >= 0; i--) {
+          var p = pipes[i];
+          p.x -= speed * dt;
+
+          if (!p.passed && p.x + p.w < player.x) {
+            p.passed = true;
+            score++;
+            updateHud();
+          }
+
+          if (player.x + player.r - 2 > p.x && player.x - player.r + 2 < p.x + p.w) {
+            if (player.y - player.r + 2 < p.topH || player.y + player.r - 2 > p.topH + p.gap) {
+              endGame();
+              return;
+            }
+          }
+
+          if (p.x + p.w < -10) {
+            pipes.splice(i, 1);
+          }
+        }
+      }
+
+      function drawPipe(x, y, w, h) {
+        if (h <= 0) { return; }
+        ctx.fillStyle = '#73bf2e';
+        ctx.fillRect(x, y, w, h);
+
+        ctx.fillStyle = '#9ce659';
+        ctx.fillRect(x + 4, y, 8, h);
+        ctx.fillStyle = '#558c22';
+        ctx.fillRect(x + w - 10, y, 8, h);
+        ctx.strokeStyle = '#2f4f12';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+      }
+
+      function draw() {
+        if (!ctx) { return; }
+        var playH = H - groundH;
+
+        ctx.fillStyle = '#70c5ce';
+        ctx.fillRect(0, 0, W, playH);
+
+        ctx.fillStyle = '#eef9fa';
+        for (var cx = 20; cx < W; cx += 110) {
+          var cy = 50 + ((cx * 13) % 45);
+          ctx.fillRect(cx, cy, 42, 14);
+          ctx.fillRect(cx + 8, cy - 8, 24, 10);
+        }
+
+        ctx.fillStyle = '#a3e4cb';
+        for (var bx = 0; bx < W; bx += 36) {
+          var bh = 28 + ((bx * 19) % 24);
+          ctx.fillRect(bx, playH - bh, 34, bh);
+        }
+        ctx.fillStyle = '#83d475';
+        ctx.fillRect(0, playH - 16, W, 16);
+
+        for (var i = 0; i < pipes.length; i++) {
+          var p = pipes[i];
+          drawPipe(p.x, -2, p.w, p.topH + 2);
+          drawPipe(p.x - 3, p.topH - 18, p.w + 6, 18);
+
+          var botY = p.topH + p.gap;
+          drawPipe(p.x, botY, p.w, playH - botY + 2);
+          drawPipe(p.x - 3, botY, p.w + 6, 18);
+        }
+
+        ctx.fillStyle = '#ded895';
+        ctx.fillRect(0, playH, W, groundH);
+        ctx.fillStyle = '#73bf2e';
+        ctx.fillRect(0, playH, W, 8);
+        ctx.fillStyle = '#9ce659';
+        for (var gx = -24; gx < W + 24; gx += 24) {
+          ctx.fillRect(Math.floor(gx - scrollX), playH + 2, 12, 4);
+        }
+        ctx.fillStyle = '#543847';
+        ctx.fillRect(0, playH, W, 2);
+
+        var angle = player.vy * 0.0014;
+        if (angle < -0.45) { angle = -0.45; }
+        if (angle > 0.7) { angle = 0.7; }
+
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(angle);
+        ctx.fillStyle = '#f7d51d';
+        ctx.strokeStyle = '#543847';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(15, 0);
+        ctx.lineTo(-11, -10);
+        ctx.lineTo(-7, 0);
+        ctx.lineTo(-11, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-7, -3, 9, 6);
+        ctx.fillStyle = '#f26419';
+        ctx.fillRect(9, -2, 5, 4);
+        ctx.restore();
+
+        if (state === 'ready') {
+          ctx.fillStyle = '#2c3e50';
+          ctx.font = 'bold 15px -apple-system, Helvetica Neue, Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('TAP TO FLY', Math.floor(W / 2), Math.floor(playH * 0.32));
+        }
+      }
+
+      function loop(now) {
+        if (!lastTime) { lastTime = now; }
+        var dt = (now - lastTime) / 1000;
+        if (dt > 0.05) { dt = 0.05; }
+        lastTime = now;
+        update(dt);
+        draw();
+        PocketPlay.raf(loop);
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+      PocketPlay.bindTap(areaEl, flap);
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+
+      document.addEventListener('keydown', function (e) {
+        if (e.keyCode === 32 || e.keyCode === 38) {
+          e.preventDefault();
+          flap();
+        }
+      }, false);
+
+      window.addEventListener('resize', layout, false);
+      window.addEventListener('orientationchange', function () {
+        window.setTimeout(layout, 120);
+      }, false);
+
+      layout();
+      resetGame();
+      PocketPlay.raf(loop);
+    })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Grid Serpent — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage {
+      background-color: #23272e;
+      color: #e5e7eb;
+      font-family: "Courier New", Courier, Menlo, monospace;
+    }
+    .topbar {
+      background-color: #1a1d23;
+      border-bottom: 2px solid #0f1115;
+    }
+    .topbar-stats strong { color: #9bbc0f; }
+    .btn-menu {
+      background-color: #cfd6e0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #6b7280;
+      border-bottom: 2px solid #6b7280;
+      color: #111827;
+      border-radius: 3px;
+    }
+    .gs-board-area {
+      position: absolute;
+      top: 6px;
+      left: 0;
+      right: 0;
+      bottom: 152px;
+      text-align: center;
+    }
+    .gs-box {
+      display: inline-block;
+      padding: 4px;
+      background-color: #0f380f;
+      border: 3px solid #374151;
+    }
+    .gs-dpad {
+      position: absolute;
+      right: 12px;
+      bottom: 8px;
+      width: 162px;
+      height: 140px;
+    }
+    .gs-drow {
+      text-align: center;
+      height: 46px;
+      margin-bottom: 1px;
+    }
+    .gs-dbtn {
+      display: inline-block;
+      width: 50px;
+      height: 44px;
+      line-height: 40px;
+      font-size: 16px;
+      vertical-align: top;
+      margin: 0 2px;
+      background-color: #cfd6e0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #6b7280;
+      border-bottom: 2px solid #6b7280;
+      color: #111827;
+      border-radius: 4px;
+    }
+    .gs-dbtn:active, .gs-dbtn.is-active {
+      background-color: #9ca3af;
+      border-top: 2px solid #6b7280;
+      border-left: 2px solid #6b7280;
+      border-right: 2px solid #ffffff;
+      border-bottom: 2px solid #ffffff;
+    }
+    .gs-dspacer {
+      display: inline-block;
+      width: 44px;
+      height: 44px;
+      vertical-align: top;
+    }
+    .modal {
+      background-color: #9bbc0f;
+      border: 3px solid #0f380f;
+      color: #0f380f;
+      border-radius: 0;
+    }
+    .modal .btn-primary {
+      background-color: #0f380f;
+      border: 2px solid #0f380f;
+      color: #9bbc0f;
+      border-radius: 0;
+    }
+    .modal .modal-btn-last {
+      background-color: #8bac0f;
+      border: 2px solid #0f380f;
+      color: #0f380f;
+      border-radius: 0;
+    }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">GRID SERPENT</span>
+        <span class="topbar-stats">SCORE <strong id="hud-score">0</strong> · BEST <strong id="hud-best">0</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="gs-board-area" id="board-area">
+        <div class="gs-box"><canvas id="game-canvas"></canvas></div>
+      </div>
+
+      <div class="gs-dpad">
+        <div class="gs-drow">
+          <button type="button" class="btn gs-dbtn" id="btn-up">▲</button>
+        </div>
+        <div class="gs-drow">
+          <button type="button" class="btn gs-dbtn" id="btn-left">◀</button><span class="gs-dspacer"></span><button type="button" class="btn gs-dbtn" id="btn-right">▶</button>
+        </div>
+        <div class="gs-drow">
+          <button type="button" class="btn gs-dbtn" id="btn-down">▼</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">GAME OVER</h2>
+        <p class="modal-score" id="ov-score">SCORE: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'grid-serpent';
+      var GRID = 15;
+
+      var areaEl = document.getElementById('board-area');
+      var canvas = document.getElementById('game-canvas');
+      var scoreEl = document.getElementById('hud-score');
+      var bestEl = document.getElementById('hud-best');
+
+      var ctx = null;
+      var cell = 16;
+      var snake = [];
+      var dir = { x: 1, y: 0 };
+      var queue = [];
+      var food = { x: 10, y: 7 };
+      var score = 0;
+      var gameOver = false;
+      var lastTime = 0;
+      var accum = 0;
+
+      function updateHud() {
+        scoreEl.innerHTML = String(score);
+        var b = PocketPlay.getBest(GAME_ID);
+        bestEl.innerHTML = String(b !== null && b > score ? b : score);
+      }
+
+      function layout() {
+        var aw = areaEl.clientWidth || 320;
+        var ah = areaEl.clientHeight || 260;
+        var side = aw - 24 < ah - 14 ? aw - 24 : ah - 14;
+        cell = Math.floor(side / GRID);
+        if (cell < 12) { cell = 12; }
+        if (cell > 22) { cell = 22; }
+        var px = cell * GRID;
+        var info = PocketPlay.sizeCanvas(canvas, px, px);
+        ctx = info.ctx;
+        draw();
+      }
+
+      function placeFood() {
+        var open = [];
+        for (var y = 0; y < GRID; y++) {
+          for (var x = 0; x < GRID; x++) {
+            var occ = false;
+            for (var i = 0; i < snake.length; i++) {
+              if (snake[i].x === x && snake[i].y === y) {
+                occ = true;
+                break;
+              }
+            }
+            if (!occ) {
+              open.push({ x: x, y: y });
+            }
+          }
+        }
+        if (open.length === 0) {
+          endGame(true);
+          return;
+        }
+        food = open[Math.floor(Math.random() * open.length)];
+      }
+
+      function queueDir(nx, ny) {
+        if (gameOver) { return; }
+        var ref = queue.length > 0 ? queue[queue.length - 1] : dir;
+        if (ref.x === -nx && ref.y === -ny) { return; }
+        if (ref.x === nx && ref.y === ny) { return; }
+        if (queue.length < 2) {
+          queue.push({ x: nx, y: ny });
+        }
+      }
+
+      function endGame(won) {
+        gameOver = true;
+        var res = PocketPlay.setBest(GAME_ID, score, false);
+        updateHud();
+        PocketPlay.showOverlay(
+          won ? 'BOARD FULL!' : 'GAME OVER',
+          'SCORE: ' + score,
+          'BEST: ' + res.best,
+          res.isNew
+        );
+      }
+
+      function step() {
+        if (queue.length > 0) {
+          dir = queue.shift();
+        }
+        var nx = snake[0].x + dir.x;
+        var ny = snake[0].y + dir.y;
+
+        if (nx < 0 || nx >= GRID || ny < 0 || ny >= GRID) {
+          endGame(false);
+          return;
+        }
+
+        var willEat = (nx === food.x && ny === food.y);
+        var checkLen = willEat ? snake.length : snake.length - 1;
+        for (var i = 0; i < checkLen; i++) {
+          if (snake[i].x === nx && snake[i].y === ny) {
+            endGame(false);
+            return;
+          }
+        }
+
+        snake.unshift({ x: nx, y: ny });
+        if (willEat) {
+          score += 1;
+          updateHud();
+          placeFood();
+        } else {
+          snake.pop();
+        }
+      }
+
+      function draw() {
+        if (!ctx) { return; }
+        var px = cell * GRID;
+
+        ctx.fillStyle = '#9bbc0f';
+        ctx.fillRect(0, 0, px, px);
+
+        ctx.strokeStyle = '#8bac0f';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (var i = 1; i < GRID; i++) {
+          ctx.moveTo(i * cell + 0.5, 0);
+          ctx.lineTo(i * cell + 0.5, px);
+          ctx.moveTo(0, i * cell + 0.5);
+          ctx.lineTo(px, i * cell + 0.5);
+        }
+        ctx.stroke();
+
+        var fx = food.x * cell;
+        var fy = food.y * cell;
+        var p3 = Math.max(3, Math.floor(cell / 3));
+        ctx.fillStyle = '#0f380f';
+        ctx.fillRect(fx + p3, fy + 1, cell - p3 * 2, cell - 2);
+        ctx.fillRect(fx + 1, fy + p3, cell - 2, cell - p3 * 2);
+        ctx.fillStyle = '#9bbc0f';
+        ctx.fillRect(fx + p3 + 1, fy + p3 + 1, Math.max(2, cell - p3 * 2 - 2), Math.max(2, cell - p3 * 2 - 2));
+
+        for (var j = snake.length - 1; j >= 0; j--) {
+          var s = snake[j];
+          ctx.fillStyle = j === 0 ? '#0f380f' : '#306230';
+          ctx.fillRect(s.x * cell + 1, s.y * cell + 1, cell - 2, cell - 2);
+          if (j === 0) {
+            ctx.fillStyle = '#9bbc0f';
+            ctx.fillRect(s.x * cell + 3, s.y * cell + 3, 2, 2);
+          }
+        }
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        gameOver = false;
+        score = 0;
+        accum = 0;
+        queue = [];
+        dir = { x: 1, y: 0 };
+        var mid = Math.floor(GRID / 2);
+        snake = [
+          { x: mid, y: mid },
+          { x: mid - 1, y: mid },
+          { x: mid - 2, y: mid }
+        ];
+        placeFood();
+        updateHud();
+        draw();
+      }
+
+      function loop(now) {
+        if (!lastTime) { lastTime = now; }
+        var dt = (now - lastTime) / 1000;
+        if (dt > 0.08) { dt = 0.08; }
+        lastTime = now;
+
+        if (!gameOver) {
+          var stepTime = Math.max(0.085, 0.175 - score * 0.0025);
+          accum += dt;
+          if (accum >= stepTime) {
+            accum = 0;
+            step();
+          }
+        }
+        draw();
+        PocketPlay.raf(loop);
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+
+      PocketPlay.bindTap(document.getElementById('btn-up'), function () { queueDir(0, -1); });
+      PocketPlay.bindTap(document.getElementById('btn-down'), function () { queueDir(0, 1); });
+      PocketPlay.bindTap(document.getElementById('btn-left'), function () { queueDir(-1, 0); });
+      PocketPlay.bindTap(document.getElementById('btn-right'), function () { queueDir(1, 0); });
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+
+      var swX = 0;
+      var swY = 0;
+      canvas.addEventListener('touchstart', function (e) {
+        e.preventDefault();
+        if (e.touches.length > 0) {
+          swX = e.touches[0].clientX;
+          swY = e.touches[0].clientY;
+        }
+      }, false);
+      canvas.addEventListener('touchend', function (e) {
+        e.preventDefault();
+        if (e.changedTouches.length > 0) {
+          var dx = e.changedTouches[0].clientX - swX;
+          var dy = e.changedTouches[0].clientY - swY;
+          if (Math.abs(dx) > 18 || Math.abs(dy) > 18) {
+            if (Math.abs(dx) > Math.abs(dy)) {
+              queueDir(dx > 0 ? 1 : -1, 0);
+            } else {
+              queueDir(0, dy > 0 ? 1 : -1);
+            }
+          }
+        }
+      }, false);
+
+      document.addEventListener('keydown', function (e) {
+        if (e.keyCode === 38) { e.preventDefault(); queueDir(0, -1); }
+        else if (e.keyCode === 40) { e.preventDefault(); queueDir(0, 1); }
+        else if (e.keyCode === 37) { e.preventDefault(); queueDir(-1, 0); }
+        else if (e.keyCode === 39) { e.preventDefault(); queueDir(1, 0); }
+      }, false);
+
+      window.addEventListener('resize', layout, false);
+      window.addEventListener('orientationchange', function () {
+        window.setTimeout(layout, 120);
+      }, false);
+
+      layout();
+      resetGame();
+      PocketPlay.raf(loop);
+    })();
+    </script>
+</body>
+</html>

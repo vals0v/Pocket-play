@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Slide 15 — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage { background-color: #4e342e; color: #f5efe0; }
+    .topbar { background-color: #3e2723; border-bottom: 2px solid #271815; }
+    .topbar-stats strong { color: #ffe082; }
+    .btn-menu {
+      background-color: #f5efe0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #b8a98a;
+      border-bottom: 2px solid #b8a98a;
+      color: #3e2723;
+    }
+    .s15-board {
+      position: relative;
+      width: 272px;
+      height: 272px;
+      margin: 14px auto 0 auto;
+      background-color: #33201b;
+      border-top: 3px solid #1f120f;
+      border-left: 3px solid #1f120f;
+      border-right: 3px solid #6d4c41;
+      border-bottom: 3px solid #6d4c41;
+      border-radius: 6px;
+    }
+    .s15-tile {
+      position: absolute;
+      width: 60px;
+      height: 60px;
+      line-height: 56px;
+      background-color: #f5efe0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #b8a98a;
+      border-bottom: 2px solid #b8a98a;
+      border-radius: 4px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: 700;
+      color: #3e2723;
+      cursor: pointer;
+    }
+    .s15-tile.is-correct {
+      background-color: #e8f5e9;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #81c784;
+      border-bottom: 2px solid #81c784;
+      color: #2e7d32;
+    }
+    .s15-tile:active,
+    .s15-tile.is-active {
+      background-color: #e6dcc6;
+    }
+    .s15-shuffle-btn {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      width: 144px;
+      height: 44px;
+      line-height: 40px;
+      font-size: 13px;
+      background-color: #f5efe0;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #b8a98a;
+      border-bottom: 2px solid #b8a98a;
+      color: #3e2723;
+    }
+    .modal {
+      background-color: #f5efe0;
+      border: 3px solid #3e2723;
+      color: #3e2723;
+    }
+    .modal .btn-primary { background-color: #5d4037; border-color: #3e2723; color: #ffffff; }
+    .modal .modal-btn-last { background-color: #e6dcc6; border-color: #8d6e63; color: #3e2723; }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">SLIDE 15</span>
+        <span class="topbar-stats">MOVES <strong id="hud-moves">0</strong> · BEST <strong id="hud-best">--</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="s15-board" id="s15-board"></div>
+      <button type="button" class="btn s15-shuffle-btn" id="btn-shuffle">SHUFFLE</button>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">SOLVED!</h2>
+        <p class="modal-score" id="ov-score">MOVES: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'slide-15';
+      var N = 4;
+
+      var boardEl = document.getElementById('s15-board');
+      var movesEl = document.getElementById('hud-moves');
+      var bestEl = document.getElementById('hud-best');
+
+      var board = [];
+      var tileEls = {};
+      var moves = 0;
+      var solved = false;
+
+      function updateHud() {
+        movesEl.innerHTML = String(moves);
+        var b = PocketPlay.getBest(GAME_ID);
+        bestEl.innerHTML = b !== null ? (b + ' MV') : '--';
+      }
+
+      function findZero() {
+        for (var i = 0; i < N * N; i++) {
+          if (board[i] === 0) { return i; }
+        }
+        return 15;
+      }
+
+      function isSolved() {
+        for (var i = 0; i < 15; i++) {
+          if (board[i] !== i + 1) { return false; }
+        }
+        return board[15] === 0;
+      }
+
+      function render() {
+        for (var i = 0; i < N * N; i++) {
+          var val = board[i];
+          if (val === 0) { continue; }
+          var r = Math.floor(i / N);
+          var c = i % N;
+          var el = tileEls[val];
+          el.style.left = (5 + c * 65) + 'px';
+          el.style.top = (5 + r * 65) + 'px';
+          if (val === i + 1) {
+            PocketPlay.addClass(el, 'is-correct');
+          } else {
+            PocketPlay.removeClass(el, 'is-correct');
+          }
+        }
+      }
+
+      function shuffleBoard() {
+        board = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0];
+        var zero = 15;
+        var prev = -1;
+        var dirs = [-1, 1, -4, 4];
+
+        for (var step = 0; step < 240; step++) {
+          var zr = Math.floor(zero / N);
+          var zc = zero % N;
+          var opts = [];
+          for (var d = 0; d < dirs.length; d++) {
+            var next = zero + dirs[d];
+            if (next < 0 || next >= 16 || next === prev) { continue; }
+            var nr = Math.floor(next / N);
+            var nc = next % N;
+            if (Math.abs(nr - zr) + Math.abs(nc - zc) === 1) {
+              opts.push(next);
+            }
+          }
+          var pick = opts[Math.floor(Math.random() * opts.length)];
+          board[zero] = board[pick];
+          board[pick] = 0;
+          prev = zero;
+          zero = pick;
+        }
+
+        if (isSolved()) {
+          var z = findZero();
+          var swapIdx = z > 0 ? z - 1 : z + 1;
+          board[z] = board[swapIdx];
+          board[swapIdx] = 0;
+        }
+      }
+
+      function onTileTap(val) {
+        if (solved) { return; }
+        var idx = -1;
+        for (var i = 0; i < 16; i++) {
+          if (board[i] === val) { idx = i; break; }
+        }
+        var zero = findZero();
+        var r1 = Math.floor(idx / N);
+        var c1 = idx % N;
+        var r0 = Math.floor(zero / N);
+        var c0 = zero % N;
+
+        if (r1 !== r0 && c1 !== c0) { return; }
+
+        if (r1 === r0) {
+          var stepC = c1 < c0 ? -1 : 1;
+          for (var c = c0; c !== c1; c += stepC) {
+            board[r0 * N + c] = board[r0 * N + (c + stepC)];
+          }
+          board[idx] = 0;
+        } else {
+          var stepR = r1 < r0 ? -1 : 1;
+          for (var r = r0; r !== r1; r += stepR) {
+            board[r * N + c0] = board[(r + stepR) * N + c0];
+          }
+          board[idx] = 0;
+        }
+
+        moves++;
+        updateHud();
+        render();
+
+        if (isSolved()) {
+          solved = true;
+          var res = PocketPlay.setBest(GAME_ID, moves, true);
+          updateHud();
+          PocketPlay.showOverlay(
+            'SOLVED!',
+            'MOVES: ' + moves,
+            'BEST: ' + res.best + ' MV',
+            res.isNew
+          );
+        }
+      }
+
+      function initDom() {
+        boardEl.innerHTML = '';
+        tileEls = {};
+        for (var v = 1; v <= 15; v++) {
+          var div = document.createElement('div');
+          div.className = 's15-tile';
+          div.innerHTML = String(v);
+          (function (val) {
+            PocketPlay.bindTap(div, function () {
+              onTileTap(val);
+            });
+          })(v);
+          boardEl.appendChild(div);
+          tileEls[v] = div;
+        }
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        solved = false;
+        moves = 0;
+        shuffleBoard();
+        updateHud();
+        render();
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+      PocketPlay.bindTap(document.getElementById('btn-shuffle'), resetGame);
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+
+      initDom();
+      resetGame();
+    })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Sky Jump — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage { background-color: #f9f6ea; color: #2d3436; }
+    .topbar { background-color: #f2ecda; border-bottom: 2px solid #d6ceb8; color: #2d3436; }
+    .topbar-stats strong { color: #2f5d1e; }
+    .btn-menu { background-color: #ffffff; border: 2px solid #2d3436; color: #2d3436; }
+    .sj-wrap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 68px;
+    }
+    .safe-bottom { background-color: #f9f6ea; border-top: 2px solid #e4dfd0; }
+    .safe-hint { color: #636e72; }
+    .modal { background-color: #f9f6ea; border: 2px solid #2d3436; color: #2d3436; }
+    .modal .btn-primary { background-color: #6ab04c; border-color: #2f5d1e; color: #ffffff; }
+    .modal .modal-btn-last { background-color: #ffffff; border: 2px solid #b2bec3; color: #2d3436; }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">SKY JUMP</span>
+        <span class="topbar-stats">HEIGHT <strong id="hud-score">0</strong> · BEST <strong id="hud-best">0</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="sj-wrap" id="play-area">
+        <canvas id="game-canvas" class="play-canvas"></canvas>
+      </div>
+      <div class="safe-bottom">
+        <div class="safe-hint">DRAG FINGER LEFT / RIGHT</div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">FELL DOWN!</h2>
+        <p class="modal-score" id="ov-score">HEIGHT: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'sky-jump';
+      var GRAVITY = 880;
+      var JUMP_VY = -475;
+
+      var areaEl = document.getElementById('play-area');
+      var canvas = document.getElementById('game-canvas');
+      var scoreEl = document.getElementById('hud-score');
+      var bestEl = document.getElementById('hud-best');
+
+      var ctx = null;
+      var W = 320;
+      var H = 350;
+
+      var ball = { x: 160, y: 200, vy: 0, r: 10, spinTime: 0 };
+      var platforms = [];
+      var highestPlatY = 0;
+      var startY = 280;
+      var maxHeight = 0;
+      var cameraY = 0;
+      var boost = null;
+      var animTick = 0;
+      var gameOver = false;
+      var lastTime = 0;
+      var dragging = false;
+      var lastPointerX = null;
+      var lastTouch = 0;
+
+      function updateHud() {
+        scoreEl.innerHTML = String(maxHeight);
+        var b = PocketPlay.getBest(GAME_ID);
+        bestEl.innerHTML = String(b !== null && b > maxHeight ? b : maxHeight);
+      }
+
+      function layout() {
+        var cw = areaEl.clientWidth || 320;
+        var ch = areaEl.clientHeight || 350;
+        var info = PocketPlay.sizeCanvas(canvas, cw, ch);
+        ctx = info.ctx;
+        W = info.w;
+        H = info.h;
+        if (platforms.length === 0) {
+          resetGame();
+        } else {
+          draw();
+        }
+      }
+
+      function makePlatform(y, forceSolid) {
+        var pw = 58;
+        var px = 8 + Math.random() * (W - pw - 16);
+        var type = 'solid';
+        var hApprox = Math.floor((startY - y) / 5);
+        if (!forceSolid) {
+          var r = Math.random();
+          if (hApprox > 300 && r < 0.22) {
+            type = 'break';
+          } else if (hApprox > 140 && r < 0.48) {
+            type = 'move';
+          }
+        }
+        var item = null;
+        if (type !== 'break') {
+          var ir = Math.random();
+          if (hApprox > 110 && ir < 0.025) {
+            item = { kind: 'jetpack', ox: Math.floor(pw * 0.5) - 7, used: false };
+          } else if (hApprox > 50 && ir < 0.065) {
+            item = { kind: 'propeller', ox: Math.floor(pw * 0.5) - 8, used: false };
+          } else if (type === 'solid' && ir < 0.125) {
+            item = { kind: 'trampoline', ox: Math.floor(pw * 0.5) - 13, used: false };
+          } else if (ir < 0.265) {
+            item = { kind: 'spring', ox: Math.floor(8 + Math.random() * (pw - 26)), used: false };
+          }
+        }
+        return {
+          x: px,
+          y: y,
+          w: pw,
+          h: 10,
+          type: type,
+          vx: type === 'move' ? (Math.random() < 0.5 ? -65 : 65) : 0,
+          broken: false,
+          item: item
+        };
+      }
+
+      function fillPlatformsAbove() {
+        while (highestPlatY > cameraY - 140) {
+          var gap = 46 + Math.random() * 48;
+          highestPlatY -= gap;
+          var p = makePlatform(highestPlatY, false);
+          platforms.push(p);
+          if (p.type === 'break') {
+            var p2 = makePlatform(highestPlatY - 12, true);
+            platforms.push(p2);
+          }
+        }
+      }
+
+      function endGame() {
+        gameOver = true;
+        dragging = false;
+        lastPointerX = null;
+        var res = PocketPlay.setBest(GAME_ID, maxHeight, false);
+        updateHud();
+        PocketPlay.showOverlay(
+          'FELL DOWN!',
+          'HEIGHT: ' + maxHeight,
+          'BEST: ' + res.best,
+          res.isNew
+        );
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        gameOver = false;
+        dragging = false;
+        lastPointerX = null;
+        cameraY = 0;
+        maxHeight = 0;
+        boost = null;
+        animTick = 0;
+        startY = H - 36;
+        ball.x = Math.floor(W / 2);
+        ball.y = startY - ball.r;
+        ball.vy = JUMP_VY;
+        ball.spinTime = 0;
+
+        platforms = [];
+        platforms.push({
+          x: Math.floor(W / 2 - 42),
+          y: startY,
+          w: 84,
+          h: 10,
+          type: 'solid',
+          vx: 0,
+          broken: false,
+          item: null
+        });
+        highestPlatY = startY;
+        fillPlatformsAbove();
+        updateHud();
+        draw();
+      }
+
+      function applyDrag(clientX) {
+        if (gameOver) { return; }
+        if (lastPointerX !== null) {
+          var dx = (clientX - lastPointerX) * 1.25;
+          ball.x += dx;
+          if (ball.x < 0) { ball.x += W; }
+          else if (ball.x > W) { ball.x -= W; }
+        }
+        lastPointerX = clientX;
+      }
+
+      function update(dt) {
+        if (gameOver) { return; }
+        animTick += dt * 18;
+        if (ball.spinTime > 0) {
+          ball.spinTime -= dt;
+          if (ball.spinTime < 0) { ball.spinTime = 0; }
+        }
+
+        var prevY = ball.y;
+        if (boost) {
+          boost.time -= dt;
+          ball.vy = boost.speed;
+          ball.y += ball.vy * dt;
+          if (boost.time <= 0) {
+            boost = null;
+            ball.vy = -340;
+          }
+        } else {
+          ball.vy += GRAVITY * dt;
+          ball.y += ball.vy * dt;
+        }
+
+        for (var i = 0; i < platforms.length; i++) {
+          var p = platforms[i];
+          if (p.type === 'move' && !p.broken) {
+            p.x += p.vx * dt;
+            if (p.x <= 4) { p.x = 4; p.vx = Math.abs(p.vx); }
+            else if (p.x + p.w >= W - 4) { p.x = W - 4 - p.w; p.vx = -Math.abs(p.vx); }
+          }
+
+          if (!boost && p.item && !p.item.used && (p.item.kind === 'propeller' || p.item.kind === 'jetpack')) {
+            var ix = p.x + p.item.ox;
+            var iy = p.y - 16;
+            var iw = p.item.kind === 'propeller' ? 16 : 14;
+            if (ball.x + ball.r >= ix && ball.x - ball.r <= ix + iw &&
+                ball.y + ball.r >= iy && ball.y - ball.r <= p.y) {
+              p.item.used = true;
+              ball.spinTime = 0;
+              if (p.item.kind === 'jetpack') {
+                boost = { kind: 'jetpack', time: 2.2, max: 2.2, speed: -780 };
+              } else {
+                boost = { kind: 'propeller', time: 2.4, max: 2.4, speed: -480 };
+              }
+            }
+          }
+        }
+
+        if (!boost && ball.vy > 0) {
+          var prevBottom = prevY + ball.r;
+          var curBottom = ball.y + ball.r;
+          for (var j = 0; j < platforms.length; j++) {
+            var pl = platforms[j];
+            if (pl.broken) { continue; }
+
+            if (pl.item && (pl.item.kind === 'spring' || pl.item.kind === 'trampoline')) {
+              var bx0 = pl.x + pl.item.ox;
+              var bw0 = pl.item.kind === 'trampoline' ? 26 : 14;
+              var topPadY = pl.y - (pl.item.kind === 'trampoline' ? 7 : 6);
+              if (prevBottom <= pl.y + 4 && curBottom >= topPadY &&
+                  ball.x + ball.r * 0.7 >= bx0 && ball.x - ball.r * 0.7 <= bx0 + bw0) {
+                ball.y = topPadY - ball.r;
+                pl.item.used = true;
+                if (pl.item.kind === 'trampoline') {
+                  ball.vy = -900;
+                  ball.spinTime = 0.55;
+                } else {
+                  ball.vy = -760;
+                }
+                break;
+              }
+            }
+
+            if (prevBottom <= pl.y + 4 && curBottom >= pl.y &&
+                ball.x + ball.r * 0.7 >= pl.x && ball.x - ball.r * 0.7 <= pl.x + pl.w) {
+              ball.y = pl.y - ball.r;
+              ball.vy = JUMP_VY;
+              if (pl.type === 'break') {
+                pl.broken = true;
+              }
+              break;
+            }
+          }
+        }
+
+        var targetCam = ball.y - H * 0.42;
+        if (targetCam < cameraY) {
+          cameraY = targetCam;
+        }
+
+        var curH = Math.floor((startY - ball.y) / 5);
+        if (curH > maxHeight) {
+          maxHeight = curH;
+          updateHud();
+        }
+
+        fillPlatformsAbove();
+
+        for (var k = platforms.length - 1; k >= 0; k--) {
+          if (platforms[k].y - cameraY > H + 40) {
+            platforms.splice(k, 1);
+          }
+        }
+
+        if (ball.y - ball.r - cameraY > H + 12) {
+          endGame();
+        }
+      }
+
+      function draw() {
+        if (!ctx) { return; }
+
+        ctx.fillStyle = '#f9f6ea';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.strokeStyle = '#e4dfd0';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        var grid = 20;
+        var offY = ((Math.floor(cameraY) % grid) + grid) % grid;
+        for (var gx = 0; gx < W; gx += grid) {
+          ctx.moveTo(gx + 0.5, 0);
+          ctx.lineTo(gx + 0.5, H);
+        }
+        for (var gy = -offY; gy < H; gy += grid) {
+          ctx.moveTo(0, gy + 0.5);
+          ctx.lineTo(W, gy + 0.5);
+        }
+        ctx.stroke();
+
+        for (var i = 0; i < platforms.length; i++) {
+          var p = platforms[i];
+          if (p.broken) { continue; }
+          var sy = Math.floor(p.y - cameraY);
+          if (sy < -16 || sy > H + 16) { continue; }
+          var px = Math.floor(p.x);
+          if (p.type === 'move') {
+            ctx.fillStyle = '#22a6b3';
+            ctx.fillRect(px, sy, p.w, p.h);
+            ctx.strokeStyle = '#145e66';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(px, sy, p.w, p.h);
+          } else if (p.type === 'break') {
+            ctx.fillStyle = '#b3743b';
+            ctx.fillRect(px, sy, p.w, p.h);
+            ctx.strokeStyle = '#5d3716';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(px, sy, p.w, p.h);
+            ctx.fillStyle = '#5d3716';
+            ctx.fillRect(px + Math.floor(p.w * 0.45), sy + 1, 2, p.h - 2);
+          } else {
+            ctx.fillStyle = '#6ab04c';
+            ctx.fillRect(px, sy, p.w, p.h);
+            ctx.strokeStyle = '#2f5d1e';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(px, sy, p.w, p.h);
+          }
+
+          if (p.item) {
+            var ix = px + p.item.ox;
+            if (p.item.kind === 'spring') {
+              var sh = p.item.used ? 12 : 6;
+              ctx.fillStyle = '#636e72';
+              ctx.fillRect(ix + 2, sy - sh + 3, 10, sh - 3);
+              ctx.fillStyle = '#e53935';
+              ctx.fillRect(ix, sy - sh, 14, 3);
+            } else if (p.item.kind === 'trampoline') {
+              var th = p.item.used ? 9 : 7;
+              ctx.fillStyle = '#2d3436';
+              ctx.fillRect(ix + 2, sy - 4, 3, 4);
+              ctx.fillRect(ix + 21, sy - 4, 3, 4);
+              ctx.fillStyle = '#2979ff';
+              ctx.fillRect(ix, sy - th, 26, 4);
+              ctx.fillStyle = '#ffd54f';
+              ctx.fillRect(ix + 2, sy - th, 22, 2);
+            } else if (p.item.kind === 'propeller' && !p.item.used) {
+              ctx.fillStyle = '#2979ff';
+              ctx.fillRect(ix + 2, sy - 10, 12, 10);
+              ctx.fillStyle = '#ffd54f';
+              ctx.fillRect(ix + 7, sy - 13, 2, 3);
+              ctx.fillRect(ix, sy - 15, 16, 3);
+            } else if (p.item.kind === 'jetpack' && !p.item.used) {
+              ctx.fillStyle = '#b0bec5';
+              ctx.fillRect(ix + 2, sy - 15, 10, 14);
+              ctx.fillStyle = '#e53935';
+              ctx.fillRect(ix + 2, sy - 10, 10, 4);
+              ctx.fillStyle = '#37474f';
+              ctx.fillRect(ix + 4, sy - 2, 6, 2);
+            }
+          }
+        }
+
+        var bx = Math.floor(ball.x);
+        var by = Math.floor(ball.y - cameraY);
+
+        if (boost && boost.kind === 'jetpack') {
+          var sideOff = bx - ball.r - 5;
+          ctx.fillStyle = '#b0bec5';
+          ctx.fillRect(sideOff, by - 7, 7, 14);
+          ctx.fillStyle = '#e53935';
+          ctx.fillRect(sideOff, by - 2, 7, 4);
+          var flameH = (Math.floor(animTick) % 2 === 0) ? 11 : 7;
+          ctx.fillStyle = '#ff9100';
+          ctx.fillRect(sideOff + 1, by + 7, 5, flameH);
+          ctx.fillStyle = '#ffea00';
+          ctx.fillRect(sideOff + 2, by + 7, 3, Math.floor(flameH * 0.6));
+        }
+
+        ctx.save();
+        ctx.translate(bx, by);
+        if (ball.spinTime > 0) {
+          ctx.rotate((0.55 - ball.spinTime) * 11.4);
+        }
+        ctx.fillStyle = '#badc58';
+        ctx.beginPath();
+        ctx.arc(0, 0, ball.r, 0, Math.PI * 2, false);
+        ctx.fill();
+        ctx.strokeStyle = '#2f5d1e';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#2d3436';
+        ctx.fillRect(-4, -4, 2, 3);
+        ctx.fillRect(2, -4, 2, 3);
+        ctx.restore();
+
+        if (boost && boost.kind === 'propeller') {
+          ctx.fillStyle = '#2979ff';
+          ctx.fillRect(bx - 6, by - ball.r - 5, 12, 6);
+          ctx.fillStyle = '#ffd54f';
+          ctx.fillRect(bx - 1, by - ball.r - 8, 2, 3);
+          var bladeW = (Math.floor(animTick) % 2 === 0) ? 20 : 8;
+          ctx.fillRect(bx - Math.floor(bladeW / 2), by - ball.r - 10, bladeW, 3);
+        }
+
+        if (boost) {
+          var pct = boost.time / boost.max;
+          if (pct < 0) { pct = 0; }
+          ctx.fillStyle = '#2d3436';
+          ctx.fillRect(8, 8, 86, 14);
+          ctx.fillStyle = boost.kind === 'jetpack' ? '#e53935' : '#2979ff';
+          ctx.fillRect(10, 10, Math.floor(82 * pct), 10);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 9px -apple-system, Helvetica Neue, Arial, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(boost.kind === 'jetpack' ? 'JETPACK' : 'PROPELLER', 12, 18);
+        }
+      }
+
+      function loop(now) {
+        if (!lastTime) { lastTime = now; }
+        var dt = (now - lastTime) / 1000;
+        if (dt > 0.05) { dt = 0.05; }
+        lastTime = now;
+        update(dt);
+        draw();
+        PocketPlay.raf(loop);
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+
+      areaEl.addEventListener('touchstart', function (e) {
+        e.preventDefault();
+        lastTouch = Date.now();
+        if (e.touches.length > 0) {
+          lastPointerX = e.touches[0].clientX;
+        }
+      }, false);
+      areaEl.addEventListener('touchmove', function (e) {
+        e.preventDefault();
+        if (e.touches.length > 0) {
+          applyDrag(e.touches[0].clientX);
+        }
+      }, false);
+      areaEl.addEventListener('touchend', function (e) {
+        e.preventDefault();
+        lastPointerX = null;
+      }, false);
+      areaEl.addEventListener('touchcancel', function () {
+        lastPointerX = null;
+      }, false);
+
+      areaEl.addEventListener('mousedown', function (e) {
+        if (Date.now() - lastTouch < 500) { return; }
+        dragging = true;
+        lastPointerX = e.clientX;
+      }, false);
+      areaEl.addEventListener('mousemove', function (e) {
+        if (dragging) {
+          applyDrag(e.clientX);
+        }
+      }, false);
+      window.addEventListener('mouseup', function () {
+        dragging = false;
+        lastPointerX = null;
+      }, false);
+
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+      window.addEventListener('resize', layout, false);
+      window.addEventListener('orientationchange', function () {
+        window.setTimeout(layout, 120);
+      }, false);
+
+      layout();
+      PocketPlay.raf(loop);
+    })();
+    </script>
+</body>
+</html>

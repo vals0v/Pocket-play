@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Pin Dart — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage { background-color: #1b262c; color: #f5efe6; }
+    .topbar { background-color: #131c21; border-bottom: 2px solid #37474f; }
+    .topbar-stats strong { color: #e0b084; }
+    .btn-menu { background-color: #2b3a42; border: 1px solid #607d8b; color: #ffffff; }
+    .pd-wrap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 68px;
+    }
+    .safe-bottom { background-color: #1b262c; border-top: 1px solid #37474f; }
+    .safe-hint { color: #b0bec5; }
+    .modal { background-color: #263238; border: 2px solid #e0b084; color: #ffffff; }
+    .modal .btn-primary { background-color: #c68b59; border-color: #e0b084; color: #1b262c; }
+    .modal .modal-btn-last { background-color: #1b262c; border-color: #607d8b; color: #b0bec5; }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">PIN DART</span>
+        <span class="topbar-stats">SCORE <strong id="hud-score">0</strong> · LV <strong id="hud-stage">1</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="pd-wrap" id="play-area">
+        <canvas id="game-canvas" class="play-canvas"></canvas>
+      </div>
+      <div class="safe-bottom">
+        <div class="safe-hint" id="pd-hint">TAP TO THROW DART</div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">DART HIT!</h2>
+        <p class="modal-score" id="ov-score">SCORE: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'pin-dart';
+      var DARTS_PER_STAGE = 8;
+
+      var areaEl = document.getElementById('play-area');
+      var canvas = document.getElementById('game-canvas');
+      var scoreEl = document.getElementById('hud-score');
+      var stageEl = document.getElementById('hud-stage');
+
+      var ctx = null;
+      var W = 320;
+      var H = 350;
+      var cx = 160;
+      var cy = 128;
+      var diskR = 52;
+      var dartLen = 36;
+
+      var wheelAngle = 0;
+      var baseSpeed = 1.65;
+      var curSpeed = 1.65;
+      var phaseTime = 0;
+      var embedded = [];
+      var flying = null;
+      var deflected = null;
+      var stage = 1;
+      var stageLeft = DARTS_PER_STAGE;
+      var score = 0;
+      var gameOver = false;
+      var lastTime = 0;
+
+      function updateHud() {
+        scoreEl.innerHTML = String(score);
+        stageEl.innerHTML = String(stage);
+      }
+
+      function layout() {
+        var cw = areaEl.clientWidth || 320;
+        var ch = areaEl.clientHeight || 350;
+        var info = PocketPlay.sizeCanvas(canvas, cw, ch);
+        ctx = info.ctx;
+        W = info.w;
+        H = info.h;
+        cx = Math.floor(W / 2);
+        cy = Math.floor(H * 0.36);
+        diskR = Math.min(54, Math.floor(Math.min(W, H) * 0.165));
+        dartLen = Math.floor(diskR * 0.68);
+        draw();
+      }
+
+      function normAngle(a) {
+        var twoPi = Math.PI * 2;
+        var res = a % twoPi;
+        return res < 0 ? res + twoPi : res;
+      }
+
+      function angleDiff(a, b) {
+        var d = Math.abs(normAngle(a) - normAngle(b));
+        return d > Math.PI ? Math.PI * 2 - d : d;
+      }
+
+      function setupStage(st) {
+        stage = st;
+        stageLeft = DARTS_PER_STAGE;
+        embedded = [];
+        var preCount = Math.min(3, Math.floor((st - 1) / 2) + 1);
+        for (var i = 0; i < preCount; i++) {
+          embedded.push(normAngle((Math.PI * 2 / preCount) * i + 0.4));
+        }
+        baseSpeed = 1.6 + Math.min((st - 1) * 0.22, 1.8);
+        phaseTime = 0;
+        updateHud();
+      }
+
+      function fireDart() {
+        if (gameOver || flying) { return; }
+        flying = { y: H - 36 };
+      }
+
+      function endGame() {
+        gameOver = true;
+        var res = PocketPlay.setBest(GAME_ID, score, false);
+        window.setTimeout(function () {
+          PocketPlay.showOverlay(
+            'DART HIT!',
+            'SCORE: ' + score,
+            'BEST: ' + res.best,
+            res.isNew
+          );
+        }, 320);
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        gameOver = false;
+        score = 0;
+        flying = null;
+        deflected = null;
+        wheelAngle = 0;
+        setupStage(1);
+        updateHud();
+        draw();
+      }
+
+      function update(dt) {
+        if (!gameOver) {
+          phaseTime += dt;
+          if (stage >= 2) {
+            var wave = Math.sin(phaseTime * (1.1 + stage * 0.12));
+            if (stage >= 3 && wave < -0.35) {
+              curSpeed = -baseSpeed * 0.85;
+            } else {
+              curSpeed = baseSpeed * (0.65 + 0.55 * Math.abs(wave));
+            }
+          } else {
+            curSpeed = baseSpeed;
+          }
+          wheelAngle = normAngle(wheelAngle + curSpeed * dt);
+        }
+
+        if (flying && !gameOver) {
+          flying.y -= 780 * dt;
+          var targetSurfaceY = cy + diskR;
+          if (flying.y <= targetSurfaceY) {
+            var hitLocal = normAngle(Math.PI / 2 - wheelAngle);
+            var hitExisting = false;
+            for (var i = 0; i < embedded.length; i++) {
+              if (angleDiff(hitLocal, embedded[i]) < 0.17) {
+                hitExisting = true;
+                break;
+              }
+            }
+            if (hitExisting) {
+              deflected = {
+                x: cx,
+                y: targetSurfaceY,
+                vx: (Math.random() < 0.5 ? -1 : 1) * 140,
+                vy: 190,
+                rot: 0
+              };
+              flying = null;
+              endGame();
+            } else {
+              embedded.push(hitLocal);
+              flying = null;
+              score++;
+              stageLeft--;
+              if (stageLeft <= 0) {
+                setupStage(stage + 1);
+              } else {
+                updateHud();
+              }
+            }
+          }
+        }
+
+        if (deflected) {
+          deflected.x += deflected.vx * dt;
+          deflected.y += deflected.vy * dt;
+          deflected.vy += 450 * dt;
+          deflected.rot += 9 * dt;
+        }
+      }
+
+      function drawDart(x, y, angle, shaftColor, gripColor) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = shaftColor;
+        ctx.fillRect(-1.5, 0, 3, dartLen - 8);
+        ctx.fillStyle = gripColor;
+        ctx.fillRect(-4, dartLen - 12, 8, 12);
+        ctx.fillStyle = '#e53935';
+        ctx.fillRect(-5, dartLen - 4, 10, 4);
+        ctx.restore();
+      }
+
+      function draw() {
+        if (!ctx) { return; }
+        ctx.fillStyle = '#1b262c';
+        ctx.fillRect(0, 0, W, H);
+
+        for (var i = 0; i < embedded.length; i++) {
+          var worldAngle = embedded[i] + wheelAngle;
+          var sx = cx + Math.cos(worldAngle) * diskR;
+          var sy = cy + Math.sin(worldAngle) * diskR;
+          drawDart(sx, sy, worldAngle - Math.PI / 2, '#cfd8dc', '#37474f');
+        }
+
+        ctx.fillStyle = '#c68b59';
+        ctx.beginPath();
+        ctx.arc(cx, cy, diskR, 0, Math.PI * 2, false);
+        ctx.fill();
+
+        ctx.strokeStyle = '#6d4c41';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, diskR - 3, 0, Math.PI * 2, false);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#e0b084';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, diskR - 14, 0, Math.PI * 2, false);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(wheelAngle);
+        ctx.fillStyle = '#8d5b34';
+        ctx.fillRect(-diskR + 12, -2, (diskR - 12) * 2, 4);
+        ctx.fillRect(-2, -diskR + 12, 4, (diskR - 12) * 2);
+        ctx.restore();
+
+        ctx.fillStyle = '#6d4c41';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 16, 0, Math.PI * 2, false);
+        ctx.fill();
+
+        ctx.fillStyle = '#fff8e7';
+        ctx.font = 'bold 16px -apple-system, Helvetica Neue, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(stageLeft), cx, cy + 6);
+
+        if (flying) {
+          drawDart(cx, flying.y, 0, '#cfd8dc', '#37474f');
+        } else if (!gameOver) {
+          drawDart(cx, H - 46, 0, '#cfd8dc', '#37474f');
+        }
+
+        if (deflected) {
+          drawDart(deflected.x, deflected.y, deflected.rot, '#ef4444', '#7f1d1d');
+        }
+      }
+
+      function loop(now) {
+        if (!lastTime) { lastTime = now; }
+        var dt = (now - lastTime) / 1000;
+        if (dt > 0.05) { dt = 0.05; }
+        lastTime = now;
+        update(dt);
+        draw();
+        PocketPlay.raf(loop);
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+      PocketPlay.bindTap(areaEl, fireDart);
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+
+      document.addEventListener('keydown', function (e) {
+        if (e.keyCode === 32 || e.keyCode === 38) {
+          e.preventDefault();
+          fireDart();
+        }
+      }, false);
+
+      window.addEventListener('resize', layout, false);
+      window.addEventListener('orientationchange', function () {
+        window.setTimeout(layout, 120);
+      }, false);
+
+      layout();
+      resetGame();
+      PocketPlay.raf(loop);
+    })();
+    </script>
+</body>
+</html>

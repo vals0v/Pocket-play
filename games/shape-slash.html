@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Shape Slash — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage { background-color: #3e2723; color: #fff8e1; }
+    .topbar { background-color: #2e1c18; border-bottom: 2px solid #6d4c41; }
+    .topbar-stats strong { color: #ffd54f; }
+    .btn-menu { background-color: #5d4037; border: 1px solid #8d6e63; color: #fff8e1; }
+    .ss-wrap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 68px;
+    }
+    .safe-bottom { background-color: #3e2723; border-top: 2px solid #5d4037; }
+    .safe-hint { color: #d7ccc8; }
+    .modal { background-color: #4e342e; border: 2px solid #ffd54f; color: #fff8e1; }
+    .modal .btn-primary { background-color: #43a047; border-color: #66bb6a; color: #ffffff; }
+    .modal .modal-btn-last { background-color: #3e2723; border-color: #8d6e63; color: #d7ccc8; }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">SHAPE SLASH</span>
+        <span class="topbar-stats">SCORE <strong id="hud-score">0</strong> · ♥ <strong id="hud-lives">3</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="ss-wrap" id="play-area">
+        <canvas id="game-canvas" class="play-canvas"></canvas>
+      </div>
+      <div class="safe-bottom">
+        <div class="safe-hint">SWIPE SHAPES · AVOID MINES</div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">GAME OVER</h2>
+        <p class="modal-score" id="ov-score">SCORE: 0</p>
+        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'shape-slash';
+
+      var SHAPE_THEMES = [
+        { fill: '#e53935', hi: '#ff8a80' },
+        { fill: '#43a047', hi: '#a5d6a7' },
+        { fill: '#fb8c00', hi: '#ffcc80' },
+        { fill: '#fdd835', hi: '#fff9c4' }
+      ];
+      var SHAPE_KINDS = ['circle', 'square', 'triangle', 'diamond'];
+
+      var areaEl = document.getElementById('play-area');
+      var canvas = document.getElementById('game-canvas');
+      var scoreEl = document.getElementById('hud-score');
+      var livesEl = document.getElementById('hud-lives');
+
+      var ctx = null;
+      var W = 320;
+      var H = 350;
+
+      var items = [];
+      var halves = [];
+      var trail = [];
+      var slashing = false;
+      var swipeHits = 0;
+      var score = 0;
+      var lives = 3;
+      var spawnTimer = 0.7;
+      var gameOver = false;
+      var lastTime = 0;
+      var lastTouch = 0;
+
+      function updateHud() {
+        scoreEl.innerHTML = String(score);
+        livesEl.innerHTML = String(lives);
+      }
+
+      function layout() {
+        var cw = areaEl.clientWidth || 320;
+        var ch = areaEl.clientHeight || 350;
+        var info = PocketPlay.sizeCanvas(canvas, cw, ch);
+        ctx = info.ctx;
+        W = info.w;
+        H = info.h;
+        draw();
+      }
+
+      function spawnWave() {
+        var count = Math.random() < 0.5 ? 1 : (Math.random() < 0.75 ? 2 : 3);
+        for (var i = 0; i < count; i++) {
+          var isMine = Math.random() < 0.22;
+          var x = 36 + Math.random() * (W - 72);
+          var targetX = W * 0.25 + Math.random() * (W * 0.5);
+          var vy = -(Math.sqrt(2 * 490 * (H * (0.64 + Math.random() * 0.2))));
+          var vx = (targetX - x) * 0.65;
+          var idx = Math.floor(Math.random() * 4);
+          items.push({
+            x: x,
+            y: H + 24 + i * 18,
+            vx: vx,
+            vy: vy,
+            r: isMine ? 17 : 19,
+            isMine: isMine,
+            kind: SHAPE_KINDS[idx],
+            theme: isMine ? { fill: '#212121', hi: '#ff1744' } : SHAPE_THEMES[idx],
+            rot: Math.random() * Math.PI * 2,
+            vr: (Math.random() - 0.5) * 3.5
+          });
+        }
+      }
+
+      function segCircleHit(x1, y1, x2, y2, cx, cy, r) {
+        var dx = x2 - x1;
+        var dy = y2 - y1;
+        var lenSq = dx * dx + dy * dy;
+        var t = 0;
+        if (lenSq > 0.001) {
+          t = ((cx - x1) * dx + (cy - y1) * dy) / lenSq;
+          if (t < 0) { t = 0; }
+          if (t > 1) { t = 1; }
+        }
+        var px = x1 + t * dx;
+        var py = y1 + t * dy;
+        var distX = cx - px;
+        var distY = cy - py;
+        return (distX * distX + distY * distY) <= r * r;
+      }
+
+      function endGame(reason) {
+        gameOver = true;
+        slashing = false;
+        var res = PocketPlay.setBest(GAME_ID, score, false);
+        updateHud();
+        PocketPlay.showOverlay(
+          reason,
+          'SCORE: ' + score,
+          'BEST: ' + res.best,
+          res.isNew
+        );
+      }
+
+      function checkSlashSegment(x1, y1, x2, y2) {
+        if (gameOver) { return; }
+        for (var i = items.length - 1; i >= 0; i--) {
+          var it = items[i];
+          if (segCircleHit(x1, y1, x2, y2, it.x, it.y, it.r + 4)) {
+            if (it.isMine) {
+              endGame('MINE HIT!');
+              return;
+            }
+            halves.push({ x: it.x - 6, y: it.y, vx: it.vx - 55, vy: it.vy - 20, r: it.r, color: it.theme.fill, side: -1 });
+            halves.push({ x: it.x + 6, y: it.y, vx: it.vx + 55, vy: it.vy - 20, r: it.r, color: it.theme.fill, side: 1 });
+            items.splice(i, 1);
+            score += 1;
+            swipeHits++;
+            if (swipeHits >= 3) {
+              score += 1;
+            }
+            updateHud();
+          }
+        }
+      }
+
+      function addTrailPoint(clientX, clientY) {
+        var rect = areaEl.getBoundingClientRect();
+        var x = clientX - rect.left;
+        var y = clientY - rect.top;
+        if (trail.length > 0) {
+          var prev = trail[trail.length - 1];
+          checkSlashSegment(prev.x, prev.y, x, y);
+        }
+        trail.push({ x: x, y: y, life: 0.14 });
+        if (trail.length > 14) {
+          trail.shift();
+        }
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        gameOver = false;
+        items = [];
+        halves = [];
+        trail = [];
+        slashing = false;
+        swipeHits = 0;
+        score = 0;
+        lives = 3;
+        spawnTimer = 0.45;
+        updateHud();
+        draw();
+      }
+
+      function update(dt) {
+        if (!gameOver) {
+          spawnTimer -= dt;
+          if (spawnTimer <= 0) {
+            spawnWave();
+            spawnTimer = Math.max(0.75, 1.45 - score * 0.012);
+          }
+
+          for (var i = items.length - 1; i >= 0; i--) {
+            var it = items[i];
+            it.vy += 490 * dt;
+            it.x += it.vx * dt;
+            it.y += it.vy * dt;
+            it.rot += it.vr * dt;
+
+            if (it.vy > 0 && it.y > H + 36) {
+              var missedShape = !it.isMine;
+              items.splice(i, 1);
+              if (missedShape) {
+                lives--;
+                updateHud();
+                if (lives <= 0) {
+                  endGame('3 MISSED');
+                  return;
+                }
+              }
+            }
+          }
+        }
+
+        for (var j = halves.length - 1; j >= 0; j--) {
+          var h = halves[j];
+          h.vy += 520 * dt;
+          h.x += h.vx * dt;
+          h.y += h.vy * dt;
+          if (h.y > H + 40) {
+            halves.splice(j, 1);
+          }
+        }
+
+        for (var k = trail.length - 1; k >= 0; k--) {
+          trail[k].life -= dt;
+          if (trail[k].life <= 0) {
+            trail.splice(k, 1);
+          }
+        }
+      }
+
+      function drawShape(it) {
+        ctx.save();
+        ctx.translate(it.x, it.y);
+        ctx.rotate(it.rot);
+
+        if (it.isMine) {
+
+          ctx.fillStyle = '#212121';
+          ctx.beginPath();
+          ctx.arc(0, 0, it.r - 1, 0, Math.PI * 2, false);
+          ctx.fill();
+          ctx.fillStyle = '#757575';
+          ctx.fillRect(-3, -it.r - 4, 6, 5);
+          ctx.fillStyle = '#ff9100';
+          ctx.fillRect(-2, -it.r - 7, 4, 4);
+          ctx.strokeStyle = '#ff1744';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-6, -6);
+          ctx.lineTo(6, 6);
+          ctx.moveTo(6, -6);
+          ctx.lineTo(-6, 6);
+          ctx.stroke();
+        } else if (it.kind === 'circle') {
+          ctx.fillStyle = it.theme.fill;
+          ctx.beginPath();
+          ctx.arc(0, 0, it.r, 0, Math.PI * 2, false);
+          ctx.fill();
+          ctx.fillStyle = it.theme.hi;
+          ctx.beginPath();
+          ctx.arc(-4, -4, 6, 0, Math.PI * 2, false);
+          ctx.fill();
+        } else if (it.kind === 'square') {
+          ctx.fillStyle = it.theme.fill;
+          ctx.fillRect(-it.r + 2, -it.r + 2, (it.r - 2) * 2, (it.r - 2) * 2);
+          ctx.fillStyle = it.theme.hi;
+          ctx.fillRect(-it.r + 6, -it.r + 6, 8, 8);
+        } else if (it.kind === 'triangle') {
+          ctx.fillStyle = it.theme.fill;
+          ctx.beginPath();
+          ctx.moveTo(0, -it.r);
+          ctx.lineTo(it.r, it.r - 2);
+          ctx.lineTo(-it.r, it.r - 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = it.theme.hi;
+          ctx.fillRect(-3, -6, 6, 6);
+        } else {
+          ctx.fillStyle = it.theme.fill;
+          ctx.beginPath();
+          ctx.moveTo(0, -it.r);
+          ctx.lineTo(it.r, 0);
+          ctx.lineTo(0, it.r);
+          ctx.lineTo(-it.r, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = it.theme.hi;
+          ctx.fillRect(-4, -7, 8, 5);
+        }
+        ctx.restore();
+      }
+
+      function draw() {
+        if (!ctx) { return; }
+
+        var plankH = 44;
+        for (var py = 0; py < H; py += plankH) {
+          ctx.fillStyle = (Math.floor(py / plankH) % 2 === 0) ? '#5d4037' : '#523730';
+          ctx.fillRect(0, py, W, plankH);
+          ctx.fillStyle = '#3e2723';
+          ctx.fillRect(0, py + plankH - 2, W, 2);
+        }
+
+        for (var i = 0; i < items.length; i++) {
+          drawShape(items[i]);
+        }
+
+        for (var j = 0; j < halves.length; j++) {
+          var h = halves[j];
+          ctx.fillStyle = h.color;
+          ctx.beginPath();
+          if (h.side < 0) {
+            ctx.arc(h.x, h.y, h.r * 0.75, Math.PI * 0.5, Math.PI * 1.5, false);
+          } else {
+            ctx.arc(h.x, h.y, h.r * 0.75, -Math.PI * 0.5, Math.PI * 0.5, false);
+          }
+          ctx.fill();
+        }
+
+        if (trail.length >= 2) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineCap = 'round';
+          for (var t = 1; t < trail.length; t++) {
+            ctx.lineWidth = Math.max(1.5, (t / trail.length) * 6);
+            ctx.beginPath();
+            ctx.moveTo(trail[t - 1].x, trail[t - 1].y);
+            ctx.lineTo(trail[t].x, trail[t].y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      function loop(now) {
+        if (!lastTime) { lastTime = now; }
+        var dt = (now - lastTime) / 1000;
+        if (dt > 0.05) { dt = 0.05; }
+        lastTime = now;
+        update(dt);
+        draw();
+        PocketPlay.raf(loop);
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+
+      areaEl.addEventListener('touchstart', function (e) {
+        e.preventDefault();
+        lastTouch = Date.now();
+        slashing = true;
+        swipeHits = 0;
+        trail = [];
+        if (e.touches.length > 0) {
+          addTrailPoint(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, false);
+      areaEl.addEventListener('touchmove', function (e) {
+        e.preventDefault();
+        if (slashing && e.touches.length > 0) {
+          addTrailPoint(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, false);
+      areaEl.addEventListener('touchend', function (e) {
+        e.preventDefault();
+        slashing = false;
+      }, false);
+      areaEl.addEventListener('touchcancel', function () {
+        slashing = false;
+      }, false);
+
+      areaEl.addEventListener('mousedown', function (e) {
+        if (Date.now() - lastTouch < 500) { return; }
+        slashing = true;
+        swipeHits = 0;
+        trail = [];
+        addTrailPoint(e.clientX, e.clientY);
+      }, false);
+      areaEl.addEventListener('mousemove', function (e) {
+        if (slashing) {
+          addTrailPoint(e.clientX, e.clientY);
+        }
+      }, false);
+      window.addEventListener('mouseup', function () {
+        slashing = false;
+      }, false);
+
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+      window.addEventListener('resize', layout, false);
+      window.addEventListener('orientationchange', function () {
+        window.setTimeout(layout, 120);
+      }, false);
+
+      layout();
+      resetGame();
+      PocketPlay.raf(loop);
+    })();
+    </script>
+</body>
+</html>

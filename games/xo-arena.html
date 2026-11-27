@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>X-O Arena — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage { background-color: #fbfaf5; color: #1e3a5f; }
+    .topbar { background-color: #ffffff; border-bottom: 2px solid #90caf9; color: #1e3a5f; }
+    .topbar-stats strong { color: #d32f2f; }
+    .btn-menu { background-color: #ffffff; border: 2px solid #1e3a5f; color: #1e3a5f; }
+    .xo-modes {
+      padding: 10px 16px 4px 16px;
+    }
+    .xo-mode-row {
+      display: table;
+      width: 264px;
+      margin: 0 auto;
+      table-layout: fixed;
+    }
+    .xo-mode-cell {
+      display: table-cell;
+      padding: 0 4px;
+    }
+    .xo-mode-btn {
+      width: 100%;
+      height: 36px;
+      line-height: 34px;
+      font-size: 12px;
+      background-color: #ffffff;
+      border: 2px solid #90a4ae;
+      color: #1e3a5f;
+    }
+    .xo-mode-btn.btn-primary {
+      background-color: #1976d2;
+      border-color: #1976d2;
+      color: #ffffff;
+    }
+    .xo-status {
+      text-align: center;
+      height: 28px;
+      line-height: 28px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #1e3a5f;
+    }
+    .xo-board {
+      width: 256px;
+      margin: 6px auto 0 auto;
+      background-color: #2c3e50;
+      padding: 0;
+      font-size: 0;
+      line-height: 0;
+    }
+    .xo-row {
+      white-space: nowrap;
+      margin-bottom: 4px;
+    }
+    .xo-row-last {
+      margin-bottom: 0;
+    }
+    .xo-cell {
+      display: inline-block;
+      width: 82px;
+      height: 82px;
+      line-height: 82px;
+      margin-right: 5px;
+      background-color: #fbfaf5;
+      text-align: center;
+      font-size: 44px;
+      font-weight: 700;
+      vertical-align: top;
+      cursor: pointer;
+    }
+    .xo-cell-last {
+      margin-right: 0;
+    }
+    .xo-cell.is-x { color: #d32f2f; }
+    .xo-cell.is-o { color: #1976d2; }
+    .xo-cell.is-win {
+      background-color: #fff59d;
+    }
+    .safe-bottom {
+      background-color: #fbfaf5;
+      border-top: 1px solid #bbdefb;
+    }
+    .safe-hint { color: #607d8b; }
+    .modal {
+      background-color: #fbfaf5;
+      border: 2px solid #1e3a5f;
+      color: #1e3a5f;
+    }
+    .modal .btn-primary { background-color: #1976d2; border-color: #1976d2; color: #ffffff; }
+    .modal .modal-btn-last { background-color: #ffffff; border: 2px solid #90a4ae; color: #1e3a5f; }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">X-O ARENA</span>
+        <span class="topbar-stats">AI WINS <strong id="hud-wins">0</strong></span>
+      </div>
+      <a class="btn-menu" href="../index.html">← MENU</a>
+    </div>
+
+    <div class="stage">
+      <div class="xo-modes">
+        <div class="xo-mode-row">
+          <div class="xo-mode-cell"><button type="button" class="btn btn-primary xo-mode-btn" id="btn-ai">VS AI</button></div>
+          <div class="xo-mode-cell"><button type="button" class="btn xo-mode-btn" id="btn-2p">2 PLAYERS</button></div>
+        </div>
+      </div>
+
+      <div class="xo-status" id="xo-status">TURN: X</div>
+      <div class="xo-board" id="xo-board"></div>
+
+      <div class="safe-bottom">
+        <div class="safe-hint" id="xo-hint">YOU PLAY AS X</div>
+      </div>
+    </div>
+
+    <div class="overlay" id="game-overlay">
+      <div class="modal">
+        <h2 class="modal-title" id="ov-title">YOU WIN!</h2>
+        <p class="modal-score" id="ov-score">ROUND COMPLETE</p>
+        <p class="modal-best" id="ov-best">TOTAL AI WINS: 0</p>
+        <div class="modal-new" id="ov-new">NEW RECORD!</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
+          <a class="btn modal-btn modal-btn-last js-menu-link" href="../index.html">← MENU</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var GAME_ID = 'xo-arena';
+      var WINS = [
+        [0,1,2], [3,4,5], [6,7,8],
+        [0,3,6], [1,4,7], [2,5,8],
+        [0,4,8], [2,4,6]
+      ];
+
+      var boardEl = document.getElementById('xo-board');
+      var statusEl = document.getElementById('xo-status');
+      var winsEl = document.getElementById('hud-wins');
+      var hintEl = document.getElementById('xo-hint');
+      var btnAi = document.getElementById('btn-ai');
+      var btn2p = document.getElementById('btn-2p');
+
+      var cells = [];
+      var cellEls = [];
+      var vsAi = true;
+      var turn = 'X';
+      var locked = false;
+      var roundOver = false;
+
+      function getAiWins() {
+        var b = PocketPlay.getBest(GAME_ID);
+        return b !== null ? b : 0;
+      }
+
+      function updateHud() {
+        winsEl.innerHTML = String(getAiWins());
+        hintEl.innerHTML = vsAi ? 'YOU PLAY AS X' : 'LOCAL 2-PLAYER MODE';
+      }
+
+      function setMode(ai) {
+        vsAi = ai;
+        PocketPlay.removeClass(btnAi, 'btn-primary');
+        PocketPlay.removeClass(btn2p, 'btn-primary');
+        if (ai) {
+          PocketPlay.addClass(btnAi, 'btn-primary');
+        } else {
+          PocketPlay.addClass(btn2p, 'btn-primary');
+        }
+        resetGame();
+      }
+
+      function checkWin(mark) {
+        for (var i = 0; i < WINS.length; i++) {
+          var w = WINS[i];
+          if (cells[w[0]] === mark && cells[w[1]] === mark && cells[w[2]] === mark) {
+            return w;
+          }
+        }
+        return null;
+      }
+
+      function isFull() {
+        for (var i = 0; i < 9; i++) {
+          if (!cells[i]) { return false; }
+        }
+        return true;
+      }
+
+      function renderCells(winLine) {
+        for (var i = 0; i < 9; i++) {
+          var el = cellEls[i];
+          var cls = 'xo-cell' + (i % 3 === 2 ? ' xo-cell-last' : '');
+          if (cells[i] === 'X') { cls += ' is-x'; }
+          else if (cells[i] === 'O') { cls += ' is-o'; }
+          if (winLine && winLine.indexOf(i) !== -1) {
+            cls += ' is-win';
+          }
+          el.className = cls;
+          el.innerHTML = cells[i] || '';
+        }
+      }
+
+      function finishRound(winner, winLine) {
+        roundOver = true;
+        renderCells(winLine);
+        var title = 'DRAW!';
+        var scoreText = 'NO WINNER THIS ROUND';
+        var isNew = false;
+        var totalWins = getAiWins();
+
+        if (winner === 'X') {
+          if (vsAi) {
+            title = 'YOU WIN!';
+            totalWins++;
+            var res = PocketPlay.setBest(GAME_ID, totalWins, false);
+            totalWins = res.best;
+            isNew = res.isNew;
+            scoreText = 'X DEFEATED CPU';
+          } else {
+            title = 'X WINS!';
+            scoreText = 'PLAYER X VICTORY';
+          }
+        } else if (winner === 'O') {
+          title = vsAi ? 'CPU WINS!' : 'O WINS!';
+          scoreText = vsAi ? 'TRY AGAIN' : 'PLAYER O VICTORY';
+        }
+
+        updateHud();
+        window.setTimeout(function () {
+          PocketPlay.showOverlay(
+            title,
+            scoreText,
+            'TOTAL AI WINS: ' + totalWins,
+            isNew
+          );
+        }, 280);
+      }
+
+      function findBestMove(mark) {
+        for (var i = 0; i < 9; i++) {
+          if (!cells[i]) {
+            cells[i] = mark;
+            var w = checkWin(mark);
+            cells[i] = '';
+            if (w) { return i; }
+          }
+        }
+        return -1;
+      }
+
+      function aiPlay() {
+        if (roundOver) { return; }
+        var move = -1;
+        if (Math.random() < 0.70) {
+          move = findBestMove('O');
+        }
+        if (move === -1 && Math.random() < 0.55) {
+          move = findBestMove('X');
+        }
+        if (move === -1 && Math.random() < 0.35) {
+          if (!cells[4]) {
+            move = 4;
+          } else {
+            var corners = [0, 2, 6, 8];
+            var openC = [];
+            for (var c = 0; c < corners.length; c++) {
+              if (!cells[corners[c]]) { openC.push(corners[c]); }
+            }
+            if (openC.length > 0) {
+              move = openC[Math.floor(Math.random() * openC.length)];
+            }
+          }
+        }
+        if (move === -1) {
+          var open = [];
+          for (var i = 0; i < 9; i++) {
+            if (!cells[i]) { open.push(i); }
+          }
+          if (open.length > 0) {
+            move = open[Math.floor(Math.random() * open.length)];
+          }
+        }
+        if (move !== -1) {
+          cells[move] = 'O';
+          var w = checkWin('O');
+          if (w) {
+            finishRound('O', w);
+            return;
+          }
+          if (isFull()) {
+            finishRound(null, null);
+            return;
+          }
+          turn = 'X';
+          statusEl.innerHTML = 'TURN: X';
+          renderCells(null);
+        }
+        locked = false;
+      }
+
+      function onCellTap(idx) {
+        if (roundOver || locked || cells[idx]) { return; }
+        cells[idx] = turn;
+        var w = checkWin(turn);
+        if (w) {
+          finishRound(turn, w);
+          return;
+        }
+        if (isFull()) {
+          finishRound(null, null);
+          return;
+        }
+        if (vsAi) {
+          turn = 'O';
+          locked = true;
+          statusEl.innerHTML = 'AI THINKING...';
+          renderCells(null);
+          window.setTimeout(aiPlay, 220);
+        } else {
+          turn = turn === 'X' ? 'O' : 'X';
+          statusEl.innerHTML = 'TURN: ' + turn;
+          renderCells(null);
+        }
+      }
+
+      function buildBoard() {
+        boardEl.innerHTML = '';
+        cellEls = [];
+        for (var r = 0; r < 3; r++) {
+          var rowDiv = document.createElement('div');
+          rowDiv.className = 'xo-row' + (r === 2 ? ' xo-row-last' : '');
+          for (var c = 0; c < 3; c++) {
+            var idx = r * 3 + c;
+            var cellDiv = document.createElement('div');
+            cellDiv.className = 'xo-cell' + (c === 2 ? ' xo-cell-last' : '');
+            (function (i) {
+              PocketPlay.bindTap(cellDiv, function () {
+                onCellTap(i);
+              });
+            })(idx);
+            rowDiv.appendChild(cellDiv);
+            cellEls.push(cellDiv);
+          }
+          boardEl.appendChild(rowDiv);
+        }
+      }
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        cells = ['', '', '', '', '', '', '', '', ''];
+        turn = 'X';
+        locked = false;
+        roundOver = false;
+        statusEl.innerHTML = 'TURN: X';
+        renderCells(null);
+        updateHud();
+      }
+
+      PocketPlay.preventScroll();
+      PocketPlay.initMenuButton();
+      PocketPlay.bindTap(btnAi, function () { setMode(true); });
+      PocketPlay.bindTap(btn2p, function () { setMode(false); });
+      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
+
+      buildBoard();
+      resetGame();
+    })();
+    </script>
+</body>
+</html>
