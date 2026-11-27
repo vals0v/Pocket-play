@@ -392,16 +392,32 @@
         for (var i = 0; i < count; i++) {
           var isMage = (floorNum >= 2 && Math.random() < 0.35);
           var isBoar = (!isMage && Math.random() < 0.4);
-          var ex = Math.floor(roomW * 0.55 + Math.random() * (roomW * 0.35 - WALL_T));
-          var ey = Math.floor(WALL_T + 20 + Math.random() * (roomH - WALL_T * 2 - 40));
+          var ew = isBoar ? 20 : (isMage ? 16 : 14);
+          var eh = isBoar ? 16 : (isMage ? 22 : 18);
+
+          var ex = 0;
+          var ey = 0;
+          var valid = false;
+          for (var attempt = 0; attempt < 30; attempt++) {
+            ex = Math.floor(roomW * 0.45 + Math.random() * (roomW * 0.45 - WALL_T));
+            ey = Math.floor(WALL_T + 15 + Math.random() * (roomH - WALL_T * 2 - 30));
+            if (!collidesWithObstacle(ex - 4, ey - 4, ew + 8, eh + 8)) {
+              valid = true;
+              break;
+            }
+          }
+          if (!valid) {
+            ex = roomW - WALL_T - ew - 10;
+            ey = Math.floor(roomH / 2);
+          }
 
           if (isMage) {
             enemies.push({
               type: 'mage',
               x: ex,
               y: ey,
-              w: 16,
-              h: 22,
+              w: ew,
+              h: eh,
               hp: 12 + floorNum * 2,
               maxHp: 12 + floorNum * 2,
               speed: 0.9,
@@ -412,8 +428,8 @@
               type: 'boar',
               x: ex,
               y: ey,
-              w: 20,
-              h: 16,
+              w: ew,
+              h: eh,
               hp: 16 + floorNum * 3,
               maxHp: 16 + floorNum * 3,
               speed: 1.8,
@@ -424,8 +440,8 @@
               type: 'goblin',
               x: ex,
               y: ey,
-              w: 14,
-              h: 18,
+              w: ew,
+              h: eh,
               hp: 8 + floorNum * 2,
               maxHp: 8 + floorNum * 2,
               speed: 1.25,
@@ -670,13 +686,35 @@
           var edist = Math.sqrt(edx * edx + edy * edy);
 
           if (edist > 8) {
-            var nEx = enemy.x + (edx / edist) * enemy.speed;
-            var nEy = enemy.y + (edy / edist) * enemy.speed;
-            if (!collidesWithObstacle(nEx, enemy.y, enemy.w, enemy.h)) {
-              enemy.x = nEx;
-            }
-            if (!collidesWithObstacle(enemy.x, nEy, enemy.w, enemy.h)) {
-              enemy.y = nEy;
+            var stepX = (edx / edist) * enemy.speed;
+            var stepY = (edy / edist) * enemy.speed;
+
+            var canX = !collidesWithObstacle(enemy.x + stepX, enemy.y, enemy.w, enemy.h);
+            var canY = !collidesWithObstacle(enemy.x, enemy.y + stepY, enemy.w, enemy.h);
+
+            if (canX && canY) {
+              enemy.x += stepX;
+              enemy.y += stepY;
+            } else if (canX) {
+              enemy.x += stepX;
+              var slideY = (edy >= 0 ? 1 : -1) * enemy.speed * 0.7;
+              if (!collidesWithObstacle(enemy.x, enemy.y + slideY, enemy.w, enemy.h)) {
+                enemy.y += slideY;
+              }
+            } else if (canY) {
+              enemy.y += stepY;
+              var slideX = (edx >= 0 ? 1 : -1) * enemy.speed * 0.7;
+              if (!collidesWithObstacle(enemy.x + slideX, enemy.y, enemy.w, enemy.h)) {
+                enemy.x += slideX;
+              }
+            } else {
+              var altX = (edx >= 0 ? 1 : -1) * enemy.speed;
+              var altY = (edy >= 0 ? -1 : 1) * enemy.speed;
+              if (!collidesWithObstacle(enemy.x, enemy.y + altY, enemy.w, enemy.h)) {
+                enemy.y += altY;
+              } else if (!collidesWithObstacle(enemy.x + altX, enemy.y, enemy.w, enemy.h)) {
+                enemy.x += altX;
+              }
             }
           }
 
