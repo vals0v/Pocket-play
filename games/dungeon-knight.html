@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en" class="game-html">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Dungeon Knight — Pocket Play</title>
+  <link rel="stylesheet" href="../assets/common.css">
+  <style>
+    body.game-page, .game-wrap, .stage { background-color: #121318; color: #ffffff; }
+    .topbar { background-color: #1a1b22; border-bottom: 2px solid #2d2f3b; }
+    .topbar-stats strong { color: #f59e0b; }
+    .btn-menu { background-color: #2b2e38; border: 1px solid #4a4f5c; color: #ffffff; }
+    .stage {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      overflow: hidden;
+    }
+    .knight-orient {
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      width: 230px;
+      margin-left: -115px;
+      padding: 4px 8px;
+      background-color: #1a1b22;
+      border: 2px solid #f59e0b;
+      font-size: 11px;
+      font-weight: 700;
+      color: #f59e0b;
+      text-align: center;
+      pointer-events: none;
+      display: none;
+      z-index: 15;
+    }
+    .knight-orient.is-visible {
+      display: block;
+    }
+    .deadzone-guard {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 68px;
+      height: 68px;
+      background-color: #0b0c10;
+      border-top: 1px solid #2d2f3b;
+      border-right: 1px solid #2d2f3b;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .controls-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 96px;
+      z-index: 12;
+      pointer-events: none;
+    }
+    .joystick-zone {
+      position: absolute;
+      left: 74px;
+      bottom: 8px;
+      width: 80px;
+      height: 80px;
+      background-color: rgba(35, 37, 48, 0.65);
+      border: 2px solid #404456;
+      border-radius: 40px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .joystick-thumb {
+      position: absolute;
+      left: 22px;
+      top: 22px;
+      width: 32px;
+      height: 32px;
+      background-color: #f59e0b;
+      border: 2px solid #ffffff;
+      border-radius: 16px;
+      pointer-events: none;
+    }
+    .actions-container {
+      position: absolute;
+      right: 10px;
+      bottom: 6px;
+      height: 60px;
+      pointer-events: auto;
+      white-space: nowrap;
+    }
+    .btn-action {
+      display: inline-block;
+      vertical-align: top;
+      height: 54px;
+      line-height: 52px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 800;
+      color: #ffffff;
+      border-radius: 6px;
+      margin-left: 6px;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .btn-attack {
+      width: 68px;
+      background-color: #991b1b;
+      border: 2px solid #ef4444;
+    }
+    .btn-attack:active, .btn-attack.is-active {
+      background-color: #dc2626;
+    }
+    .btn-action-interact {
+      width: 58px;
+      background-color: #065f46;
+      border: 2px solid #10b981;
+    }
+    .btn-action-interact:active, .btn-action-interact.is-active {
+      background-color: #047857;
+    }
+    .weapon-hud-badge {
+      position: absolute;
+      top: 6px;
+      right: 90px;
+      height: 28px;
+      line-height: 26px;
+      padding: 0 10px;
+      background-color: #222530;
+      border: 1px solid #3f4458;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #f59e0b;
+      pointer-events: none;
+      z-index: 21;
+    }
+  </style>
+</head>
+<body class="game-page">
+  <div class="game-wrap landscape-wrap">
+    <div class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title">DUNGEON KNIGHT</span>
+        <span class="topbar-stats">
+          LVL <strong id="hud-floor">1-1</strong> ·
+          HP <strong id="hud-hp" style="color:#22c55e;">100</strong> ·
+          EN <strong id="hud-energy" style="color:#38bdf8;">100</strong> ·
+          BEST <strong id="hud-best">1-1</strong>
+        </span>
+      </div>
+      <div class="weapon-hud-badge" id="hud-weapon">Bad Pistol</div>
+      <div class="topbar-right">
+        <a class="btn-menu" href="../index.html">&#8592; Menu</a>
+      </div>
+    </div>
+
+    <div class="stage" id="stage-box">
+      <canvas id="game-canvas"></canvas>
+      <div id="orient-hint" class="knight-orient">Rotate to landscape (568x320)</div>
+      <div class="deadzone-guard"></div>
+
+      <div class="controls-bar">
+        <div class="joystick-zone" id="joy-base">
+          <div class="joystick-thumb" id="joy-thumb"></div>
+        </div>
+        <div class="actions-container">
+          <div id="btn-interact" class="btn-action btn-action-interact">OPEN</div>
+          <div id="btn-attack" class="btn-action btn-attack">ATTACK</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="modal-over">
+      <div class="modal">
+        <div class="modal-title" style="color:#ef4444;">KNIGHT FALLEN</div>
+        <div class="modal-score">Floor Reached: <strong id="modal-score" style="color:#f59e0b;">1-1</strong></div>
+        <div class="modal-best">Best Record: <strong id="modal-best">1-1</strong></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary modal-btn" id="btn-restart">Try Again</button>
+          <a class="btn modal-btn modal-btn-last" href="../index.html">Menu</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../assets/common.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var SLUG = 'dungeon-knight';
+      var canvas = document.getElementById('game-canvas');
+      var stageBox = document.getElementById('stage-box');
+      var orientHint = document.getElementById('orient-hint');
+      var hudFloor = document.getElementById('hud-floor');
+      var hudHp = document.getElementById('hud-hp');
+      var hudEnergy = document.getElementById('hud-energy');
+      var hudWeapon = document.getElementById('hud-weapon');
+      var hudBest = document.getElementById('hud-best');
+
+      var modalOver = document.getElementById('modal-over');
+      var modalScore = document.getElementById('modal-score');
+      var modalBest = document.getElementById('modal-best');
+      var btnRestart = document.getElementById('btn-restart');
+      var joyBase = document.getElementById('joy-base');
+      var joyThumb = document.getElementById('joy-thumb');
+      var btnAttack = document.getElementById('btn-attack');
+      var btnInteract = document.getElementById('btn-interact');
+
+      var joyActive = false;
+      var joyTouchId = null;
+      var joyVectorX = 0;
+      var joyVectorY = 0;
+      var JOY_MAX_R = 26;
+
+      var ctx = null;
+      var curW = 568;
+      var curH = 280;
+
+      var bestScore = PocketPlay.getBest(SLUG) || 1;
+      hudBest.innerHTML = '1-' + bestScore;
+
+      var running = false;
+      var floorNum = 1;
+      var hp = 100;
+      var maxHp = 100;
+      var energy = 100;
+      var maxEnergy = 100;
+      var attackCooldown = 0;
+
+      var WEAPONS = {
+        pistol: { name: 'Bad Pistol', energy: 0, cooldown: 20, dmg: 2, speed: 6.5, count: 1, color: '#fef08a' },
+        rifle: { name: 'Assault Rifle', energy: 1, cooldown: 6, dmg: 4, speed: 8.5, count: 1, color: '#f97316' },
+        shotgun: { name: 'Dungeon Shotgun', energy: 2, cooldown: 18, dmg: 5, speed: 8.0, count: 5, spread: 0.45, color: '#ef4444' },
+        staff: { name: 'Magic Staff', energy: 3, cooldown: 24, dmg: 14, speed: 6.5, count: 1, radius: 6, color: '#a855f7' }
+      };
+
+      var currentWeapon = 'pistol';
+
+      var keyLeft = false;
+      var keyRight = false;
+      var keyUp = false;
+      var keyDown = false;
+      var keyAttack = false;
+
+      var knight = {
+        x: 100,
+        y: 140,
+        w: 16,
+        h: 20,
+        vx: 0,
+        vy: 0,
+        facingX: 1,
+        facingY: 0
+      };
+
+      var bullets = [];
+      var enemies = [];
+      var chests = [];
+      var portals = [];
+      var particles = [];
+      var floatingTexts = [];
+      var obstacles = [];
+
+      var roomW = 568;
+      var roomH = 280;
+      var WALL_T = 24;
+
+      function resize() {
+        var w = stageBox.clientWidth || 320;
+        var h = stageBox.clientHeight || 280;
+        var info = PocketPlay.sizeCanvas(canvas, w, h);
+        ctx = info.ctx;
+        curW = info.w;
+        curH = info.h;
+        roomW = curW;
+        roomH = curH;
+
+        if (orientHint) {
+          if (w < h) {
+            orientHint.className = 'knight-orient is-visible';
+          } else {
+            orientHint.className = 'knight-orient';
+          }
+        }
+      }
+
+      window.addEventListener('resize', resize, false);
+      window.addEventListener('orientationchange', function () {
+        setTimeout(resize, 120);
+      }, false);
+
+      function updateHud() {
+        hudFloor.innerHTML = '1-' + floorNum;
+        hudHp.innerHTML = '' + Math.max(0, hp);
+        hudHp.style.color = (hp <= 30) ? '#ef4444' : '#22c55e';
+        hudEnergy.innerHTML = '' + Math.max(0, energy);
+        hudWeapon.innerHTML = WEAPONS[currentWeapon].name;
+      }
+
+      function spawnFloater(text, x, y, color) {
+        floatingTexts.push({
+          text: text,
+          x: x,
+          y: y,
+          vy: -1.0,
+          life: 30,
+          color: color || '#ffffff'
+        });
+      }
+
+      function spawnParticles(x, y, count, color) {
+        for (var i = 0; i < count; i++) {
+          var a = Math.random() * Math.PI * 2;
+          var sp = 0.8 + Math.random() * 2.5;
+          particles.push({
+            x: x,
+            y: y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            size: 2 + Math.floor(Math.random() * 3),
+            life: 12 + Math.floor(Math.random() * 8),
+            color: color || '#f59e0b'
+          });
+        }
+      }
+
+      function generateObstacles() {
+        obstacles.length = 0;
+        var layoutType = (floorNum % 4);
+
+        if (layoutType === 1) {
+          obstacles.push({ x: Math.floor(roomW * 0.28), y: Math.floor(roomH * 0.25), w: 28, h: 64 });
+          obstacles.push({ x: Math.floor(roomW * 0.28), y: Math.floor(roomH * 0.58), w: 28, h: 64 });
+          obstacles.push({ x: Math.floor(roomW * 0.68), y: Math.floor(roomH * 0.25), w: 28, h: 64 });
+          obstacles.push({ x: Math.floor(roomW * 0.68), y: Math.floor(roomH * 0.58), w: 28, h: 64 });
+        } else if (layoutType === 2) {
+          obstacles.push({ x: Math.floor(roomW * 0.32), y: Math.floor(roomH * 0.26), w: 72, h: 28 });
+          obstacles.push({ x: Math.floor(roomW * 0.56), y: Math.floor(roomH * 0.65), w: 72, h: 28 });
+          obstacles.push({ x: Math.floor(roomW * 0.46), y: Math.floor(roomH * 0.42), w: 36, h: 36 });
+        } else if (layoutType === 3) {
+          obstacles.push({ x: Math.floor(roomW * 0.25), y: Math.floor(roomH * 0.22), w: 42, h: 42 });
+          obstacles.push({ x: Math.floor(roomW * 0.70), y: Math.floor(roomH * 0.22), w: 42, h: 42 });
+          obstacles.push({ x: Math.floor(roomW * 0.25), y: Math.floor(roomH * 0.62), w: 42, h: 42 });
+          obstacles.push({ x: Math.floor(roomW * 0.70), y: Math.floor(roomH * 0.62), w: 42, h: 42 });
+        } else {
+          obstacles.push({ x: Math.floor(roomW * 0.35), y: Math.floor(roomH * 0.38), w: 28, h: 68 });
+          obstacles.push({ x: Math.floor(roomW * 0.62), y: Math.floor(roomH * 0.24), w: 28, h: 68 });
+          obstacles.push({ x: Math.floor(roomW * 0.48), y: Math.floor(roomH * 0.64), w: 56, h: 24 });
+        }
+      }
+
+      function collidesWithObstacle(x, y, w, h) {
+        for (var i = 0; i < obstacles.length; i++) {
+          var o = obstacles[i];
+          if (x < o.x + o.w && x + w > o.x && y < o.y + o.h && y + h > o.y) {
+            return o;
+          }
+        }
+        return null;
+      }
+
+      function startFloor(newFloor) {
+        floorNum = newFloor;
+        bullets.length = 0;
+        enemies.length = 0;
+        chests.length = 0;
+        portals.length = 0;
+        particles.length = 0;
+        floatingTexts.length = 0;
+        generateObstacles();
+
+        knight.x = WALL_T + 30;
+        knight.y = Math.floor(roomH / 2) - 10;
+        knight.vx = 0;
+        knight.vy = 0;
+        knight.facingX = 1;
+        knight.facingY = 0;
+
+        chests.push({
+          x: Math.floor(roomW * 0.48),
+          y: Math.floor(roomH * 0.48),
+          w: 22,
+          h: 18,
+          opened: false
+        });
+
+        var count = 3 + floorNum;
+        for (var i = 0; i < count; i++) {
+          var isMage = (floorNum >= 2 && Math.random() < 0.35);
+          var isBoar = (!isMage && Math.random() < 0.4);
+          var ex = Math.floor(roomW * 0.55 + Math.random() * (roomW * 0.35 - WALL_T));
+          var ey = Math.floor(WALL_T + 20 + Math.random() * (roomH - WALL_T * 2 - 40));
+
+          if (isMage) {
+            enemies.push({
+              type: 'mage',
+              x: ex,
+              y: ey,
+              w: 16,
+              h: 22,
+              hp: 12 + floorNum * 2,
+              maxHp: 12 + floorNum * 2,
+              speed: 0.9,
+              shootTimer: 60 + Math.floor(Math.random() * 60)
+            });
+          } else if (isBoar) {
+            enemies.push({
+              type: 'boar',
+              x: ex,
+              y: ey,
+              w: 20,
+              h: 16,
+              hp: 16 + floorNum * 3,
+              maxHp: 16 + floorNum * 3,
+              speed: 1.8,
+              shootTimer: 0
+            });
+          } else {
+            enemies.push({
+              type: 'goblin',
+              x: ex,
+              y: ey,
+              w: 14,
+              h: 18,
+              hp: 8 + floorNum * 2,
+              maxHp: 8 + floorNum * 2,
+              speed: 1.25,
+              shootTimer: 80 + Math.floor(Math.random() * 50)
+            });
+          }
+        }
+
+        spawnFloater('FLOOR 1-' + floorNum, knight.x, knight.y - 15, '#f59e0b');
+        updateHud();
+      }
+
+      function resetGame() {
+        hp = 100;
+        energy = 100;
+        currentWeapon = 'pistol';
+        attackCooldown = 0;
+        modalOver.className = 'overlay';
+        startFloor(1);
+        running = true;
+      }
+
+      function openChest() {
+        for (var i = 0; i < chests.length; i++) {
+          var ch = chests[i];
+          if (ch.opened) { continue; }
+          var dist = Math.sqrt(Math.pow((knight.x + knight.w / 2) - (ch.x + ch.w / 2), 2) + Math.pow((knight.y + knight.h / 2) - (ch.y + ch.h / 2), 2));
+          if (dist < 48) {
+            ch.opened = true;
+            spawnParticles(ch.x + ch.w / 2, ch.y + ch.h / 2, 14, '#fde047');
+
+            var roll = Math.random();
+            if (roll < 0.35) {
+              var heal = 35;
+              hp = Math.min(maxHp, hp + heal);
+              spawnFloater('+35 HP', ch.x, ch.y - 10, '#22c55e');
+            } else if (roll < 0.65) {
+              energy = Math.min(maxEnergy, energy + 50);
+              spawnFloater('+50 ENERGY', ch.x, ch.y - 10, '#38bdf8');
+            } else {
+              var wRoll = Math.random();
+              if (wRoll < 0.4) {
+                currentWeapon = 'rifle';
+                spawnFloater('ASSAULT RIFLE!', ch.x, ch.y - 10, '#f97316');
+              } else if (wRoll < 0.75) {
+                currentWeapon = 'shotgun';
+                spawnFloater('SHOTGUN!', ch.x, ch.y - 10, '#ef4444');
+              } else {
+                currentWeapon = 'staff';
+                spawnFloater('MAGIC STAFF!', ch.x, ch.y - 10, '#a855f7');
+              }
+            }
+            updateHud();
+            return;
+          }
+        }
+
+        for (var p = 0; p < portals.length; p++) {
+          var port = portals[p];
+          var pDist = Math.sqrt(Math.pow((knight.x + knight.w / 2) - (port.x + 14), 2) + Math.pow((knight.y + knight.h / 2) - (port.y + 14), 2));
+          if (pDist < 42) {
+            startFloor(floorNum + 1);
+            return;
+          }
+        }
+      }
+
+      function tryAttack() {
+        if (attackCooldown > 0) { return; }
+        var wData = WEAPONS[currentWeapon];
+
+        if (wData.energy > 0 && energy < wData.energy) {
+          spawnFloater('NO ENERGY!', knight.x, knight.y - 10, '#ef4444');
+          attackCooldown = 15;
+          return;
+        }
+
+        energy = Math.max(0, energy - wData.energy);
+        attackCooldown = wData.cooldown;
+
+        var targetEnemy = null;
+        var minDist = 9999;
+        for (var e = 0; e < enemies.length; e++) {
+          var en = enemies[e];
+          var d = Math.sqrt(Math.pow(en.x - knight.x, 2) + Math.pow(en.y - knight.y, 2));
+          if (d < minDist) {
+            minDist = d;
+            targetEnemy = en;
+          }
+        }
+
+        var baseAngle = Math.atan2(knight.facingY, knight.facingX);
+        if (targetEnemy && minDist < 240) {
+          baseAngle = Math.atan2((targetEnemy.y + targetEnemy.h / 2) - (knight.y + knight.h / 2), (targetEnemy.x + targetEnemy.w / 2) - (knight.x + knight.w / 2));
+          knight.facingX = Math.cos(baseAngle);
+          knight.facingY = Math.sin(baseAngle);
+        }
+
+        var count = wData.count;
+        var startX = knight.x + knight.w / 2 + Math.cos(baseAngle) * 10;
+        var startY = knight.y + knight.h / 2 + Math.sin(baseAngle) * 10;
+
+        if (count === 1) {
+          bullets.push({
+            x: startX,
+            y: startY,
+            vx: Math.cos(baseAngle) * wData.speed,
+            vy: Math.sin(baseAngle) * wData.speed,
+            isHero: true,
+            dmg: wData.dmg,
+            color: wData.color,
+            radius: wData.radius || 3
+          });
+        } else {
+          var spr = wData.spread || 0.3;
+          for (var i = 0; i < count; i++) {
+            var ang = baseAngle - spr / 2 + (spr / (count - 1)) * i;
+            bullets.push({
+              x: startX,
+              y: startY,
+              vx: Math.cos(ang) * wData.speed,
+              vy: Math.sin(ang) * wData.speed,
+              isHero: true,
+              dmg: wData.dmg,
+              color: wData.color,
+              radius: 3
+            });
+          }
+        }
+
+        spawnParticles(startX, startY, 3, wData.color);
+        updateHud();
+      }
+
+      function update() {
+        if (!running) { return; }
+
+        var moveX = 0;
+        var moveY = 0;
+
+        if (joyActive) {
+          moveX = joyVectorX;
+          moveY = joyVectorY;
+        } else {
+          if (keyLeft) { moveX -= 1; }
+          if (keyRight) { moveX += 1; }
+          if (keyUp) { moveY -= 1; }
+          if (keyDown) { moveY += 1; }
+        }
+
+        if (moveX !== 0 || moveY !== 0) {
+          var len = Math.sqrt(moveX * moveX + moveY * moveY);
+          knight.vx = (moveX / len) * 2.8;
+          knight.vy = (moveY / len) * 2.8;
+          knight.facingX = moveX;
+          knight.facingY = moveY;
+        } else {
+          knight.vx = 0;
+          knight.vy = 0;
+        }
+
+        var nextKx = knight.x + knight.vx;
+        var nextKy = knight.y + knight.vy;
+
+        if (nextKx < WALL_T) { nextKx = WALL_T; }
+        if (nextKx > roomW - WALL_T - knight.w) { nextKx = roomW - WALL_T - knight.w; }
+        if (!collidesWithObstacle(nextKx, knight.y, knight.w, knight.h)) {
+          knight.x = nextKx;
+        }
+
+        if (nextKy < WALL_T) { nextKy = WALL_T; }
+        if (nextKy > roomH - WALL_T - knight.h) { nextKy = roomH - WALL_T - knight.h; }
+        if (!collidesWithObstacle(knight.x, nextKy, knight.w, knight.h)) {
+          knight.y = nextKy;
+        }
+
+        if (attackCooldown > 0) { attackCooldown--; }
+        if (keyAttack) { tryAttack(); }
+
+        for (var b = bullets.length - 1; b >= 0; b--) {
+          var bul = bullets[b];
+          bul.x += bul.vx;
+          bul.y += bul.vy;
+
+          if (bul.x < WALL_T || bul.x > roomW - WALL_T || bul.y < WALL_T || bul.y > roomH - WALL_T || collidesWithObstacle(bul.x - 2, bul.y - 2, 4, 4)) {
+            spawnParticles(bul.x, bul.y, 3, '#64748b');
+            bullets.splice(b, 1);
+            continue;
+          }
+
+          if (bul.isHero) {
+            var hit = false;
+            for (var e = enemies.length - 1; e >= 0; e--) {
+              var en = enemies[e];
+              var rad = bul.radius || 3;
+              if (bul.x + rad > en.x && bul.x - rad < en.x + en.w && bul.y + rad > en.y && bul.y - rad < en.y + en.h) {
+                en.hp -= bul.dmg;
+                hit = true;
+                spawnParticles(bul.x, bul.y, 4, bul.color);
+                spawnFloater('-' + bul.dmg, en.x + en.w / 2, en.y - 6, '#ffffff');
+
+                if (en.hp <= 0) {
+                  spawnParticles(en.x + en.w / 2, en.y + en.h / 2, 12, '#ef4444');
+                  energy = Math.min(maxEnergy, energy + 8);
+                  enemies.splice(e, 1);
+                  updateHud();
+
+                  if (enemies.length === 0 && portals.length === 0) {
+                    portals.push({
+                      x: Math.floor(roomW * 0.8),
+                      y: Math.floor(roomH * 0.45),
+                      angle: 0
+                    });
+                    spawnFloater('PORTAL OPENED!', roomW * 0.75, roomH * 0.4, '#a855f7');
+                  }
+                }
+                break;
+              }
+            }
+            if (hit) {
+              bullets.splice(b, 1);
+            }
+          } else {
+            if (bul.x > knight.x && bul.x < knight.x + knight.w && bul.y > knight.y && bul.y < knight.y + knight.h) {
+              hp -= bul.dmg;
+              bullets.splice(b, 1);
+              spawnParticles(knight.x + knight.w / 2, knight.y + knight.h / 2, 7, '#ef4444');
+              spawnFloater('-' + bul.dmg, knight.x, knight.y - 8, '#ef4444');
+              if (hp <= 0) {
+                hp = 0;
+                gameOver();
+              }
+              updateHud();
+            }
+          }
+        }
+
+        for (var em = enemies.length - 1; em >= 0; em--) {
+          var enemy = enemies[em];
+          var edx = (knight.x + knight.w / 2) - (enemy.x + enemy.w / 2);
+          var edy = (knight.y + knight.h / 2) - (enemy.y + enemy.h / 2);
+          var edist = Math.sqrt(edx * edx + edy * edy);
+
+          if (edist > 8) {
+            var nEx = enemy.x + (edx / edist) * enemy.speed;
+            var nEy = enemy.y + (edy / edist) * enemy.speed;
+            if (!collidesWithObstacle(nEx, enemy.y, enemy.w, enemy.h)) {
+              enemy.x = nEx;
+            }
+            if (!collidesWithObstacle(enemy.x, nEy, enemy.w, enemy.h)) {
+              enemy.y = nEy;
+            }
+          }
+
+          if (enemy.x < WALL_T) { enemy.x = WALL_T; }
+          if (enemy.x > roomW - WALL_T - enemy.w) { enemy.x = roomW - WALL_T - enemy.w; }
+          if (enemy.y < WALL_T) { enemy.y = WALL_T; }
+          if (enemy.y > roomH - WALL_T - enemy.h) { enemy.y = roomH - WALL_T - enemy.h; }
+
+          if (enemy.type === 'mage' || enemy.type === 'goblin') {
+            enemy.shootTimer--;
+            if (enemy.shootTimer <= 0) {
+              enemy.shootTimer = (enemy.type === 'mage' ? 80 : 110) + Math.floor(Math.random() * 40);
+              var shootAng = Math.atan2(edy, edx);
+              bullets.push({
+                x: enemy.x + enemy.w / 2,
+                y: enemy.y + enemy.h / 2,
+                vx: Math.cos(shootAng) * 3.8,
+                vy: Math.sin(shootAng) * 3.8,
+                isHero: false,
+                dmg: (enemy.type === 'mage' ? 12 : 8),
+                color: (enemy.type === 'mage' ? '#c084fc' : '#f87171'),
+                radius: 4
+              });
+            }
+          }
+
+          if (knight.x < enemy.x + enemy.w && knight.x + knight.w > enemy.x && knight.y < enemy.y + enemy.h && knight.y + knight.h > enemy.y) {
+            hp -= 8;
+            spawnParticles(knight.x + knight.w / 2, knight.y + knight.h / 2, 6, '#ef4444');
+            spawnFloater('-8', knight.x, knight.y - 8, '#ef4444');
+            knight.x -= (edx / (edist || 1)) * 14;
+            knight.y -= (edy / (edist || 1)) * 14;
+            if (hp <= 0) {
+              hp = 0;
+              gameOver();
+            }
+            updateHud();
+          }
+        }
+
+        for (var pt = particles.length - 1; pt >= 0; pt--) {
+          var pPart = particles[pt];
+          pPart.x += pPart.vx;
+          pPart.y += pPart.vy;
+          pPart.life--;
+          if (pPart.life <= 0) {
+            particles.splice(pt, 1);
+          }
+        }
+
+        for (var ft = floatingTexts.length - 1; ft >= 0; ft--) {
+          var txt = floatingTexts[ft];
+          txt.y += txt.vy;
+          txt.life--;
+          if (txt.life <= 0) {
+            floatingTexts.splice(ft, 1);
+          }
+        }
+      }
+
+      function gameOver() {
+        if (!running) { return; }
+        running = false;
+        var res = PocketPlay.setBest(SLUG, floorNum);
+        bestScore = res.best;
+        hudBest.innerHTML = '1-' + bestScore;
+        modalScore.innerHTML = '1-' + floorNum;
+        modalBest.innerHTML = '1-' + bestScore;
+        modalOver.className = 'overlay is-visible';
+      }
+
+      function draw() {
+        if (!ctx) { return; }
+
+        ctx.fillStyle = '#101116';
+        ctx.fillRect(0, 0, roomW, roomH);
+
+        ctx.fillStyle = '#1e2029';
+        for (var tx = WALL_T; tx < roomW - WALL_T; tx += 28) {
+          for (var ty = WALL_T; ty < roomH - WALL_T; ty += 28) {
+            ctx.fillRect(tx + 1, ty + 1, 26, 26);
+          }
+        }
+
+        ctx.fillStyle = '#2c303f';
+        ctx.fillRect(0, 0, roomW, WALL_T);
+        ctx.fillRect(0, roomH - WALL_T, roomW, WALL_T);
+        ctx.fillRect(0, 0, WALL_T, roomH);
+        ctx.fillRect(roomW - WALL_T, 0, WALL_T, roomH);
+
+        ctx.fillStyle = '#474d63';
+        ctx.fillRect(WALL_T - 2, WALL_T - 2, roomW - (WALL_T * 2) + 4, 2);
+        ctx.fillRect(WALL_T - 2, roomH - WALL_T, roomW - (WALL_T * 2) + 4, 2);
+        ctx.fillRect(WALL_T - 2, WALL_T - 2, 2, roomH - (WALL_T * 2) + 4);
+        ctx.fillRect(roomW - WALL_T, WALL_T - 2, 2, roomH - (WALL_T * 2) + 4);
+
+        for (var ob = 0; ob < obstacles.length; ob++) {
+          var obs = obstacles[ob];
+          ctx.fillStyle = '#252936';
+          ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+          ctx.fillStyle = '#3a4054';
+          ctx.fillRect(obs.x, obs.y, obs.w, 3);
+          ctx.fillRect(obs.x, obs.y, 3, obs.h);
+          ctx.fillStyle = '#171922';
+          ctx.fillRect(obs.x + obs.w - 3, obs.y, 3, obs.h);
+          ctx.fillRect(obs.x, obs.y + obs.h - 3, obs.w, 3);
+          for (var brickY = obs.y + 12; brickY < obs.y + obs.h - 4; brickY += 12) {
+            ctx.fillStyle = '#171922';
+            ctx.fillRect(obs.x, brickY, obs.w, 1);
+          }
+        }
+
+        for (var ch = 0; ch < chests.length; ch++) {
+          var crate = chests[ch];
+          if (!crate.opened) {
+            ctx.fillStyle = '#854d0e';
+            ctx.fillRect(crate.x, crate.y, crate.w, crate.h);
+            ctx.fillStyle = '#eab308';
+            ctx.fillRect(crate.x + 3, crate.y + 6, crate.w - 6, 4);
+            ctx.fillRect(crate.x + 9, crate.y + 8, 4, 4);
+          } else {
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(crate.x, crate.y + 4, crate.w, crate.h - 4);
+            ctx.fillStyle = '#713f12';
+            ctx.fillRect(crate.x - 2, crate.y, crate.w + 4, 4);
+          }
+        }
+
+        for (var pr = 0; pr < portals.length; pr++) {
+          var po = portals[pr];
+          po.angle += 0.05;
+          ctx.fillStyle = '#7e22ce';
+          ctx.fillRect(po.x - 2, po.y - 2, 32, 32);
+          ctx.fillStyle = '#c084fc';
+          ctx.fillRect(po.x + 4, po.y + 4, 20, 20);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(po.x + 10, po.y + 10, 8, 8);
+        }
+
+        for (var e = 0; e < enemies.length; e++) {
+          var en = enemies[e];
+          if (en.type === 'boar') {
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(en.x, en.y, en.w, en.h);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(en.x - 2, en.y + 8, 3, 4);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(en.x + 2, en.y + 4, 3, 3);
+          } else if (en.type === 'mage') {
+            ctx.fillStyle = '#4c1d95';
+            ctx.fillRect(en.x, en.y + 6, en.w, en.h - 6);
+            ctx.fillStyle = '#6b21a8';
+            ctx.fillRect(en.x + 2, en.y, en.w - 4, 6);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(en.x + 4, en.y + 7, 3, 3);
+            ctx.fillRect(en.x + 9, en.y + 7, 3, 3);
+          } else {
+            ctx.fillStyle = '#15803d';
+            ctx.fillRect(en.x, en.y + 4, en.w, en.h - 4);
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(en.x + 2, en.y, en.w - 4, 4);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(en.x + 3, en.y + 5, 2, 2);
+            ctx.fillRect(en.x + 8, en.y + 5, 2, 2);
+          }
+
+          if (en.hp < en.maxHp) {
+            ctx.fillStyle = '#991b1b';
+            ctx.fillRect(en.x, en.y - 6, en.w, 3);
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(en.x, en.y - 6, Math.floor((en.hp / en.maxHp) * en.w), 3);
+          }
+        }
+
+        var kx = knight.x;
+        var ky = knight.y;
+
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(kx + 2, ky + 8, 12, 12);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(kx + 3, ky + 1, 10, 8);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(kx + 5, ky + 4, 6, 2);
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(kx + 1, ky + 8, 3, 10);
+
+        var aimAng = Math.atan2(knight.facingY, knight.facingX);
+        var wx = kx + knight.w / 2 + Math.cos(aimAng) * 9;
+        var wy = ky + knight.h / 2 + Math.sin(aimAng) * 9;
+        ctx.fillStyle = WEAPONS[currentWeapon].color;
+        ctx.fillRect(wx - 2, wy - 2, 5, 5);
+
+        for (var b = 0; b < bullets.length; b++) {
+          var bul = bullets[b];
+          var rad = bul.radius || 3;
+          ctx.fillStyle = bul.color || '#ffffff';
+          ctx.fillRect(bul.x - rad, bul.y - rad, rad * 2, rad * 2);
+        }
+
+        for (var pt = 0; pt < particles.length; pt++) {
+          var pPart = particles[pt];
+          ctx.fillStyle = pPart.color;
+          ctx.fillRect(pPart.x, pPart.y, pPart.size, pPart.size);
+        }
+
+        for (var ft = 0; ft < floatingTexts.length; ft++) {
+          var t = floatingTexts[ft];
+          ctx.fillStyle = t.color;
+          ctx.font = 'bold 11px sans-serif';
+          ctx.fillText(t.text, t.x, t.y);
+        }
+      }
+
+      function loop() {
+        update();
+        draw();
+        PocketPlay.raf(loop);
+      }
+
+      function updateJoystick(touchX, touchY) {
+        var rect = joyBase.getBoundingClientRect();
+        var cx = rect.left + rect.width / 2;
+        var cy = rect.top + rect.height / 2;
+        var dx = touchX - cx;
+        var dy = touchY - cy;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist > JOY_MAX_R) {
+          dx = (dx / dist) * JOY_MAX_R;
+          dy = (dy / dist) * JOY_MAX_R;
+          dist = JOY_MAX_R;
+        }
+
+        joyThumb.style.left = (22 + dx) + 'px';
+        joyThumb.style.top = (22 + dy) + 'px';
+
+        if (dist > 4) {
+          joyVectorX = dx / JOY_MAX_R;
+          joyVectorY = dy / JOY_MAX_R;
+        } else {
+          joyVectorX = 0;
+          joyVectorY = 0;
+        }
+      }
+
+      function resetJoystick() {
+        joyActive = false;
+        joyTouchId = null;
+        joyVectorX = 0;
+        joyVectorY = 0;
+        joyThumb.style.left = '22px';
+        joyThumb.style.top = '22px';
+      }
+
+      joyBase.addEventListener('touchstart', function (e) {
+        e.preventDefault();
+        if (e.changedTouches && e.changedTouches.length > 0) {
+          var t = e.changedTouches[0];
+          joyActive = true;
+          joyTouchId = t.identifier;
+          updateJoystick(t.clientX, t.clientY);
+        }
+      }, false);
+
+      window.addEventListener('touchmove', function (e) {
+        if (!joyActive) { return; }
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          var t = e.changedTouches[i];
+          if (t.identifier === joyTouchId) {
+            e.preventDefault();
+            updateJoystick(t.clientX, t.clientY);
+            break;
+          }
+        }
+      }, false);
+
+      window.addEventListener('touchend', function (e) {
+        if (!joyActive) { return; }
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joyTouchId) {
+            resetJoystick();
+            break;
+          }
+        }
+      }, false);
+
+      window.addEventListener('touchcancel', function () {
+        resetJoystick();
+      }, false);
+
+      joyBase.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        joyActive = true;
+        updateJoystick(e.clientX, e.clientY);
+      }, false);
+
+      window.addEventListener('mousemove', function (e) {
+        if (joyActive && joyTouchId === null) {
+          updateJoystick(e.clientX, e.clientY);
+        }
+      }, false);
+
+      window.addEventListener('mouseup', function () {
+        if (joyActive && joyTouchId === null) {
+          resetJoystick();
+        }
+      }, false);
+
+      PocketPlay.bindHold(btnAttack, function () { keyAttack = true; }, function () { keyAttack = false; });
+      PocketPlay.bindTap(btnInteract, function () { openChest(); });
+
+      window.addEventListener('keydown', function (e) {
+        if (e.keyCode === 37 || e.keyCode === 65) { keyLeft = true; }
+        if (e.keyCode === 39 || e.keyCode === 68) { keyRight = true; }
+        if (e.keyCode === 38 || e.keyCode === 87) { keyUp = true; }
+        if (e.keyCode === 40 || e.keyCode === 83) { keyDown = true; }
+        if (e.keyCode === 32 || e.keyCode === 74 || e.keyCode === 90) { keyAttack = true; }
+        if (e.keyCode === 69 || e.keyCode === 75) { openChest(); }
+      }, false);
+
+      window.addEventListener('keyup', function (e) {
+        if (e.keyCode === 37 || e.keyCode === 65) { keyLeft = false; }
+        if (e.keyCode === 39 || e.keyCode === 68) { keyRight = false; }
+        if (e.keyCode === 38 || e.keyCode === 87) { keyUp = false; }
+        if (e.keyCode === 40 || e.keyCode === 83) { keyDown = false; }
+        if (e.keyCode === 32 || e.keyCode === 74 || e.keyCode === 90) { keyAttack = false; }
+      }, false);
+
+      PocketPlay.bindTap(btnRestart, function () {
+        resetGame();
+      });
+
+      resize();
+      resetGame();
+      PocketPlay.raf(loop);
+    })();
+  </script>
+</body>
+</html>

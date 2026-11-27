@@ -247,12 +247,12 @@
         curH = info.h;
         floorY = Math.max(160, curH - 58);
 
-        platforms[0].x = Math.floor(curW * 0.22);
-        platforms[0].y = floorY - 55;
+        platforms[0].x = Math.floor(curW * 0.20);
+        platforms[0].y = floorY - 38;
         platforms[1].x = Math.floor(curW * 0.44);
-        platforms[1].y = floorY - 95;
-        platforms[2].x = Math.floor(curW * 0.66);
-        platforms[2].y = floorY - 55;
+        platforms[1].y = floorY - 65;
+        platforms[2].x = Math.floor(curW * 0.68);
+        platforms[2].y = floorY - 38;
 
         if (orientHint) {
           if (w < h) {
@@ -304,7 +304,7 @@
           enemies.push({
             type: 'drone',
             x: curW + 10,
-            y: 50 + Math.floor(Math.random() * Math.max(40, floorY - 120)),
+            y: Math.max(34, floorY - 80 - Math.floor(Math.random() * 25)),
             w: 18,
             h: 12,
             hp: 2,
