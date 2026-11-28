@@ -136,30 +136,16 @@
         if (!href) { return; }
         gameFrame.src = href;
         frameContainer.className = 'active';
-        try {
-          window.location.hash = href;
-        } catch (e) {}
       }
 
       function closeGame() {
         gameFrame.src = 'about:blank';
         frameContainer.className = '';
         refreshBestScores();
-        try {
-          if (window.location.hash) {
-            window.location.hash = '';
-          }
-        } catch (e) {}
       }
 
       window.addEventListener('message', function (e) {
         if (e && e.data === 'pocketplay_close_game') {
-          closeGame();
-        }
-      }, false);
-
-      window.addEventListener('hashchange', function () {
-        if (!window.location.hash && frameContainer.className === 'active') {
           closeGame();
         }
       }, false);
@@ -169,11 +155,23 @@
         for (var i = 0; i < links.length; i++) {
           (function (a) {
             function handle(e) {
-              if (e && e.preventDefault) { e.preventDefault(); }
-              var href = a.getAttribute('href');
+              if (e) {
+                if (e.preventDefault) { e.preventDefault(); }
+                if (e.stopPropagation) { e.stopPropagation(); }
+              }
+              var href = a.getAttribute('data-href') || a.getAttribute('href');
               openGame(href);
+              return false;
             }
+            var h = a.getAttribute('href');
+            a.setAttribute('data-href', h);
+            a.removeAttribute('href');
+            a.style.cursor = 'pointer';
+
             a.addEventListener('touchstart', handle, false);
+            a.addEventListener('touchend', function (e) {
+              if (e.preventDefault) { e.preventDefault(); }
+            }, false);
             a.addEventListener('click', handle, false);
           })(links[i]);
         }
