@@ -159,7 +159,7 @@
   }
 
   function initMenuButton() {
-    var btns = document.querySelectorAll('.btn-menu, .js-menu-link');
+    var btns = document.querySelectorAll('.btn-menu, .js-menu-link, a[data-game]');
     for (var i = 0; i < btns.length; i++) {
       (function (btn) {
         btn.addEventListener('touchstart', function (e) {
@@ -169,6 +169,15 @@
           var href = btn.getAttribute('href');
           if (href) {
             window.location.href = href;
+          }
+        }, false);
+        btn.addEventListener('click', function (e) {
+          if (window.navigator.standalone) {
+            e.preventDefault();
+            var href = btn.getAttribute('href');
+            if (href) {
+              window.location.href = href;
+            }
           }
         }, false);
       })(btns[i]);
