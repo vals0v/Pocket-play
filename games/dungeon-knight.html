@@ -20,7 +20,7 @@
     .btn-menu { background-color: #2b2e38; border: 1px solid #4a4f5c; color: #ffffff; }
     .stage {
       position: absolute;
-      top: 0;
+      top: 40px;
       left: 0;
       right: 0;
       bottom: 0;
@@ -52,14 +52,14 @@
       left: 0;
       right: 0;
       bottom: 0;
-      top: 40px;
+      top: 0;
       z-index: 12;
       pointer-events: none;
     }
     .joystick-zone {
       position: absolute;
       left: 78px;
-      top: 86px;
+      top: 66px;
       width: 86px;
       height: 86px;
       background-color: rgba(35, 37, 48, 0.65);
@@ -267,7 +267,8 @@
         vx: 0,
         vy: 0,
         facingX: 1,
-        facingY: 0
+        facingY: 0,
+        invulnTimer: 0
       };
 
       var bullets = [];
@@ -434,7 +435,8 @@
               hp: 12 + floorNum * 2,
               maxHp: 12 + floorNum * 2,
               speed: 0.9,
-              shootTimer: 60 + Math.floor(Math.random() * 60)
+              shootTimer: 60 + Math.floor(Math.random() * 60),
+              meleeCooldown: 0
             });
           } else if (isBoar) {
             enemies.push({
@@ -446,7 +448,8 @@
               hp: 16 + floorNum * 3,
               maxHp: 16 + floorNum * 3,
               speed: 1.8,
-              shootTimer: 0
+              shootTimer: 0,
+              meleeCooldown: 0
             });
           } else {
             enemies.push({
@@ -458,7 +461,8 @@
               hp: 8 + floorNum * 2,
               maxHp: 8 + floorNum * 2,
               speed: 1.25,
-              shootTimer: 80 + Math.floor(Math.random() * 50)
+              shootTimer: 80 + Math.floor(Math.random() * 50),
+              meleeCooldown: 0
             });
           }
         }
@@ -632,6 +636,9 @@
         }
 
         if (attackCooldown > 0) { attackCooldown--; }
+        if (knight.invulnTimer > 0) {
+          knight.invulnTimer--;
+        }
         if (keyAttack) { tryAttack(); }
 
         for (var b = bullets.length - 1; b >= 0; b--) {
@@ -694,6 +701,9 @@
 
         for (var em = enemies.length - 1; em >= 0; em--) {
           var enemy = enemies[em];
+          if (enemy.meleeCooldown > 0) {
+            enemy.meleeCooldown--;
+          }
           var edx = (knight.x + knight.w / 2) - (enemy.x + enemy.w / 2);
           var edy = (knight.y + knight.h / 2) - (enemy.y + enemy.h / 2);
           var edist = Math.sqrt(edx * edx + edy * edy);
@@ -755,16 +765,20 @@
           }
 
           if (knight.x < enemy.x + enemy.w && knight.x + knight.w > enemy.x && knight.y < enemy.y + enemy.h && knight.y + knight.h > enemy.y) {
-            hp -= 8;
-            spawnParticles(knight.x + knight.w / 2, knight.y + knight.h / 2, 6, '#ef4444');
-            spawnFloater('-8', knight.x, knight.y - 8, '#ef4444');
-            knight.x -= (edx / (edist || 1)) * 14;
-            knight.y -= (edy / (edist || 1)) * 14;
-            if (hp <= 0) {
-              hp = 0;
-              gameOver();
+            if (enemy.meleeCooldown <= 0 && knight.invulnTimer <= 0) {
+              enemy.meleeCooldown = 50;
+              knight.invulnTimer = 25;
+              hp -= (enemy.type === 'boar' ? 14 : 8);
+              spawnParticles(knight.x + knight.w / 2, knight.y + knight.h / 2, 8, '#ef4444');
+              spawnFloater('-' + (enemy.type === 'boar' ? 14 : 8), knight.x, knight.y - 8, '#ef4444');
+              knight.x -= (edx / (edist || 1)) * 22;
+              knight.y -= (edy / (edist || 1)) * 22;
+              if (hp <= 0) {
+                hp = 0;
+                gameOver();
+              }
+              updateHud();
             }
-            updateHud();
           }
         }
 
@@ -905,6 +919,10 @@
         var kx = knight.x;
         var ky = knight.y;
 
+        if (knight.invulnTimer > 0 && (Math.floor(knight.invulnTimer / 4) % 2 === 0)) {
+          ctx.globalAlpha = 0.45;
+        }
+
         ctx.fillStyle = '#1e3a8a';
         ctx.fillRect(kx + 2, ky + 8, 12, 12);
         ctx.fillStyle = '#64748b';
@@ -919,6 +937,7 @@
         var wy = ky + knight.h / 2 + Math.sin(aimAng) * 9;
         ctx.fillStyle = WEAPONS[currentWeapon].color;
         ctx.fillRect(wx - 2, wy - 2, 5, 5);
+        ctx.globalAlpha = 1.0;
 
         for (var b = 0; b < bullets.length; b++) {
           var bul = bullets[b];
@@ -996,7 +1015,7 @@
         joyThumb.style.left = '27px';
         joyThumb.style.top = '27px';
         joyBase.style.left = '78px';
-        joyBase.style.top = '86px';
+        joyBase.style.top = '66px';
         joyBase.className = 'joystick-zone';
       }
 
