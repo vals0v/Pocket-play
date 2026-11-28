@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Pocket Play">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <link rel="apple-touch-icon-precomposed" href="../apple-touch-icon-precomposed.png">
+  <link rel="icon" type="image/png" href="../favicon.png">
   <title>Track Drift — Pocket Play</title>
   <link rel="stylesheet" href="../assets/common.css">
   <style>
@@ -38,18 +43,7 @@
     .td-orient.is-visible {
       display: block;
     }
-    .td-deadzone {
-      position: absolute;
-      left: 0;
-      bottom: 0;
-      width: 68px;
-      height: 68px;
-      background-color: #1b5e20;
-      border-top: 2px solid #43a047;
-      border-right: 2px solid #43a047;
-      z-index: 10;
-      pointer-events: none;
-    }
+
   </style>
 </head>
 <body class="game-page">
@@ -66,7 +60,6 @@
       <div class="td-stage" id="play-area">
         <canvas id="game-canvas" class="play-canvas"></canvas>
         <div class="td-orient" id="orient-hint">ROTATE TO LANDSCAPE</div>
-        <div class="td-deadzone"></div>
       </div>
     </div>
 
