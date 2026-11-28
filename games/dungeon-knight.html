@@ -58,14 +58,27 @@
     }
     .joystick-zone {
       position: absolute;
-      left: 48px;
-      top: 50%;
-      margin-top: -15px;
+      left: 78px;
+      top: 86px;
       width: 86px;
       height: 86px;
       background-color: rgba(35, 37, 48, 0.65);
       border: 2px solid #404456;
       border-radius: 43px;
+      pointer-events: none;
+      opacity: 0.45;
+      -webkit-transition: opacity 0.15s;
+      transition: opacity 0.15s;
+    }
+    .joystick-zone.is-active {
+      opacity: 0.9;
+    }
+    .joystick-touch-area {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 50%;
+      height: 100%;
       pointer-events: auto;
       touch-action: none;
     }
@@ -159,6 +172,7 @@
       <div id="orient-hint" class="knight-orient">Rotate to landscape (568x320)</div>
 
       <div class="controls-bar">
+        <div class="joystick-touch-area" id="joy-touch-area"></div>
         <div class="joystick-zone" id="joy-base">
           <div class="joystick-thumb" id="joy-thumb"></div>
         </div>
@@ -201,6 +215,7 @@
       var modalScore = document.getElementById('modal-score');
       var modalBest = document.getElementById('modal-best');
       var btnRestart = document.getElementById('btn-restart');
+      var joyTouchArea = document.getElementById('joy-touch-area');
       var joyBase = document.getElementById('joy-base');
       var joyThumb = document.getElementById('joy-thumb');
       var btnAttack = document.getElementById('btn-attack');
@@ -210,6 +225,8 @@
       var joyTouchId = null;
       var joyVectorX = 0;
       var joyVectorY = 0;
+      var joyCenterX = 0;
+      var joyCenterY = 0;
       var JOY_MAX_R = 26;
 
       var ctx = null;
@@ -930,12 +947,27 @@
         PocketPlay.raf(loop);
       }
 
+      function setJoystickCenter(clientX, clientY) {
+        var wrap = joyTouchArea.getBoundingClientRect();
+        var localX = clientX - wrap.left;
+        var localY = clientY - wrap.top;
+
+        localX = Math.max(43, Math.min(wrap.width - 43, localX));
+        localY = Math.max(43, Math.min(wrap.height - 43, localY));
+
+        joyCenterX = wrap.left + localX;
+        joyCenterY = wrap.top + localY;
+
+        joyBase.style.left = (localX - 43) + 'px';
+        joyBase.style.top = (localY - 43) + 'px';
+        joyThumb.style.left = '27px';
+        joyThumb.style.top = '27px';
+        joyBase.className = 'joystick-zone is-active';
+      }
+
       function updateJoystick(touchX, touchY) {
-        var rect = joyBase.getBoundingClientRect();
-        var cx = rect.left + rect.width / 2;
-        var cy = rect.top + rect.height / 2;
-        var dx = touchX - cx;
-        var dy = touchY - cy;
+        var dx = touchX - joyCenterX;
+        var dy = touchY - joyCenterY;
         var dist = Math.sqrt(dx * dx + dy * dy);
 
         if (dist > JOY_MAX_R) {
@@ -963,15 +995,18 @@
         joyVectorY = 0;
         joyThumb.style.left = '27px';
         joyThumb.style.top = '27px';
+        joyBase.style.left = '78px';
+        joyBase.style.top = '86px';
+        joyBase.className = 'joystick-zone';
       }
 
-      joyBase.addEventListener('touchstart', function (e) {
+      joyTouchArea.addEventListener('touchstart', function (e) {
         e.preventDefault();
         if (e.changedTouches && e.changedTouches.length > 0) {
           var t = e.changedTouches[0];
           joyActive = true;
           joyTouchId = t.identifier;
-          updateJoystick(t.clientX, t.clientY);
+          setJoystickCenter(t.clientX, t.clientY);
         }
       }, false);
 
@@ -1001,10 +1036,10 @@
         resetJoystick();
       }, false);
 
-      joyBase.addEventListener('mousedown', function (e) {
+      joyTouchArea.addEventListener('mousedown', function (e) {
         e.preventDefault();
         joyActive = true;
-        updateJoystick(e.clientX, e.clientY);
+        setJoystickCenter(e.clientX, e.clientY);
       }, false);
 
       window.addEventListener('mousemove', function (e) {
