@@ -171,17 +171,34 @@
             window.location.href = href;
           }
         }, false);
-        btn.addEventListener('click', function (e) {
-          if (window.navigator.standalone) {
-            e.preventDefault();
-            var href = btn.getAttribute('href');
-            if (href) {
-              window.location.href = href;
-            }
-          }
-        }, false);
       })(btns[i]);
     }
+  }
+
+  function initStandaloneLinks() {
+    document.addEventListener('click', function (e) {
+      var target = e.target;
+      while (target && target.tagName !== 'A') {
+        target = target.parentNode;
+      }
+      if (target && target.tagName === 'A') {
+        var href = target.getAttribute('href');
+        if (href && href.indexOf('http') !== 0 && href.indexOf('#') !== 0 && href.indexOf('javascript:') !== 0) {
+          e.preventDefault();
+          window.location.href = href;
+        }
+      }
+    }, false);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () {
+      initMenuButton();
+      initStandaloneLinks();
+    }, false);
+  } else {
+    initMenuButton();
+    initStandaloneLinks();
   }
 
   function preventScroll() {
