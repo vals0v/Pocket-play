@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Pocket Play">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
@@ -103,7 +103,34 @@
         }
       }
 
-      document.addEventListener('DOMContentLoaded', refreshBestScores, false);
+      function bindLinks() {
+        var links = document.querySelectorAll('#game-list a[data-game]');
+        for (var i = 0; i < links.length; i++) {
+          (function (a) {
+            a.addEventListener('touchstart', function (e) {
+              e.preventDefault();
+              var href = a.getAttribute('href');
+              if (href) {
+                window.location = href;
+              }
+            }, false);
+            a.addEventListener('click', function (e) {
+              e.preventDefault();
+              var href = a.getAttribute('href');
+              if (href) {
+                window.location = href;
+              }
+            }, false);
+          })(links[i]);
+        }
+      }
+
+      function init() {
+        refreshBestScores();
+        bindLinks();
+      }
+
+      document.addEventListener('DOMContentLoaded', init, false);
       window.addEventListener('pageshow', refreshBestScores, false);
     })();
     </script>
