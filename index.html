@@ -41,6 +41,28 @@
       color: #666666;
       font-size: 13px;
     }
+    #game-frame-container {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      z-index: 99999;
+      border: none;
+      margin: 0;
+      padding: 0;
+    }
+    #game-frame-container.active {
+      display: block;
+    }
+    #game-frame {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+    }
   </style>
 </head>
 <body>
@@ -62,6 +84,10 @@
     <li><a href="games/sky-jump.html" data-game="sky-jump" data-prefix="Best: " data-suffix="">Sky Jump</a> <span class="best" data-best-slot="1"></span></li>
     <li><a href="games/dungeon-knight.html" data-game="dungeon-knight" data-prefix="Best Floor: 1-" data-suffix="">Dungeon Knight</a> <span class="best" data-best-slot="1"></span></li>
   </ol>
+
+  <div id="game-frame-container">
+    <iframe id="game-frame" src="about:blank"></iframe>
+  </div>
 
   <script src="assets/common.js"></script>
   <script>
@@ -103,24 +129,52 @@
         }
       }
 
+      var frameContainer = document.getElementById('game-frame-container');
+      var gameFrame = document.getElementById('game-frame');
+
+      function openGame(href) {
+        if (!href) { return; }
+        gameFrame.src = href;
+        frameContainer.className = 'active';
+        try {
+          window.location.hash = href;
+        } catch (e) {}
+      }
+
+      function closeGame() {
+        gameFrame.src = 'about:blank';
+        frameContainer.className = '';
+        refreshBestScores();
+        try {
+          if (window.location.hash) {
+            window.location.hash = '';
+          }
+        } catch (e) {}
+      }
+
+      window.addEventListener('message', function (e) {
+        if (e && e.data === 'pocketplay_close_game') {
+          closeGame();
+        }
+      }, false);
+
+      window.addEventListener('hashchange', function () {
+        if (!window.location.hash && frameContainer.className === 'active') {
+          closeGame();
+        }
+      }, false);
+
       function bindLinks() {
         var links = document.querySelectorAll('#game-list a[data-game]');
         for (var i = 0; i < links.length; i++) {
           (function (a) {
-            a.addEventListener('touchstart', function (e) {
-              e.preventDefault();
+            function handle(e) {
+              if (e && e.preventDefault) { e.preventDefault(); }
               var href = a.getAttribute('href');
-              if (href) {
-                window.location = href;
-              }
-            }, false);
-            a.addEventListener('click', function (e) {
-              e.preventDefault();
-              var href = a.getAttribute('href');
-              if (href) {
-                window.location = href;
-              }
-            }, false);
+              openGame(href);
+            }
+            a.addEventListener('touchstart', handle, false);
+            a.addEventListener('click', handle, false);
           })(links[i]);
         }
       }

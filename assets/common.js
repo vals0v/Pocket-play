@@ -159,18 +159,24 @@
   }
 
   function initMenuButton() {
-    var btns = document.querySelectorAll('.btn-menu, .js-menu-link, a[data-game]');
+    var btns = document.querySelectorAll('.btn-menu, .js-menu-link');
     for (var i = 0; i < btns.length; i++) {
       (function (btn) {
-        btn.addEventListener('touchstart', function (e) {
-          e.preventDefault();
-          lastTouchTime = Date.now();
-          addClass(btn, 'is-active');
+        function goBack(e) {
+          if (e && e.preventDefault) { e.preventDefault(); }
+          if (window.parent && window.parent !== window) {
+            try {
+              window.parent.postMessage('pocketplay_close_game', '*');
+              return;
+            } catch (err) {}
+          }
           var href = btn.getAttribute('href');
           if (href) {
             window.location.href = href;
           }
-        }, false);
+        }
+        btn.addEventListener('touchstart', goBack, false);
+        btn.addEventListener('click', goBack, false);
       })(btns[i]);
     }
   }
