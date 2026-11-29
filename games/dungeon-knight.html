@@ -95,41 +95,63 @@
     }
     .actions-container {
       position: absolute;
-      right: 10px;
-      bottom: 6px;
-      height: 60px;
+      right: 12px;
+      bottom: 8px;
+      height: 56px;
       pointer-events: auto;
       white-space: nowrap;
     }
     .btn-action {
       display: inline-block;
       vertical-align: top;
-      height: 54px;
-      line-height: 52px;
+      height: 52px;
+      line-height: 44px;
       text-align: center;
       font-size: 13px;
-      font-weight: 800;
+      font-weight: 900;
+      letter-spacing: 1px;
+      font-family: -apple-system, "Courier New", monospace;
       color: #ffffff;
-      border-radius: 6px;
-      margin-left: 6px;
+      border-radius: 4px;
+      margin-left: 10px;
       -webkit-user-select: none;
       user-select: none;
+      box-shadow: 0 4px 0 #000000;
+      -webkit-box-shadow: 0 4px 0 #000000;
     }
     .btn-attack {
-      width: 68px;
-      background-color: #991b1b;
-      border: 2px solid #ef4444;
+      width: 72px;
+      background-color: #dc2626;
+      border: 3px solid #000000;
+      border-top-color: #f87171;
+      border-left-color: #f87171;
+      border-bottom-color: #7f1d1d;
+      border-right-color: #7f1d1d;
+      color: #ffffff;
     }
     .btn-attack:active, .btn-attack.is-active {
-      background-color: #dc2626;
+      background-color: #b91c1c;
+      transform: translateY(3px);
+      -webkit-transform: translateY(3px);
+      box-shadow: 0 1px 0 #000000;
+      -webkit-box-shadow: 0 1px 0 #000000;
     }
     .btn-action-interact {
-      width: 58px;
-      background-color: #065f46;
-      border: 2px solid #10b981;
+      width: 62px;
+      background-color: #16a34a;
+      border: 3px solid #000000;
+      border-top-color: #4ade80;
+      border-left-color: #4ade80;
+      border-bottom-color: #14532d;
+      border-right-color: #14532d;
+      color: #ffffff;
     }
     .btn-action-interact:active, .btn-action-interact.is-active {
-      background-color: #047857;
+      background-color: #15803d;
+      transform: translateY(3px);
+      -webkit-transform: translateY(3px);
+      box-shadow: 0 1px 0 #000000;
+      -webkit-box-shadow: 0 1px 0 #000000;
     }
     .weapon-hud-badge {
       position: absolute;
@@ -816,23 +838,46 @@
       function draw() {
         if (!ctx) { return; }
 
-        ctx.fillStyle = '#101116';
+        ctx.fillStyle = '#0a0a0d';
         ctx.fillRect(0, 0, roomW, roomH);
 
-        ctx.fillStyle = '#1e2029';
-        for (var tx = WALL_T; tx < roomW - WALL_T; tx += 28) {
-          for (var ty = WALL_T; ty < roomH - WALL_T; ty += 28) {
-            ctx.fillRect(tx + 1, ty + 1, 26, 26);
+        for (var tx = WALL_T; tx < roomW - WALL_T; tx += 16) {
+          for (var ty = WALL_T; ty < roomH - WALL_T; ty += 16) {
+            var tileSeed = (Math.floor(tx / 16) * 7 + Math.floor(ty / 16) * 13) % 4;
+            ctx.fillStyle = (tileSeed === 0) ? '#181920' : ((tileSeed === 1) ? '#14151b' : '#111217');
+            ctx.fillRect(tx, ty, 15, 15);
+            ctx.fillStyle = '#0d0e12';
+            ctx.fillRect(tx + 15, ty, 1, 16);
+            ctx.fillRect(tx, ty + 15, 16, 1);
+            if (tileSeed === 2) {
+              ctx.fillStyle = '#22242e';
+              ctx.fillRect(tx + 4, ty + 4, 3, 2);
+              ctx.fillRect(tx + 8, ty + 9, 2, 3);
+            }
           }
         }
 
-        ctx.fillStyle = '#2c303f';
+        ctx.fillStyle = '#1c1e26';
         ctx.fillRect(0, 0, roomW, WALL_T);
         ctx.fillRect(0, roomH - WALL_T, roomW, WALL_T);
         ctx.fillRect(0, 0, WALL_T, roomH);
         ctx.fillRect(roomW - WALL_T, 0, WALL_T, roomH);
 
-        ctx.fillStyle = '#474d63';
+        ctx.fillStyle = '#2e3240';
+        for (var bx = 0; bx < roomW; bx += 16) {
+          ctx.fillRect(bx, 0, 15, 11);
+          ctx.fillRect(bx, 12, 15, 11);
+          ctx.fillRect(bx, roomH - WALL_T, 15, 11);
+          ctx.fillRect(bx, roomH - WALL_T + 12, 15, 11);
+        }
+        for (var by = WALL_T; by < roomH - WALL_T; by += 16) {
+          ctx.fillRect(0, by, 11, 15);
+          ctx.fillRect(12, by, 11, 15);
+          ctx.fillRect(roomW - WALL_T, by, 11, 15);
+          ctx.fillRect(roomW - WALL_T + 12, by, 11, 15);
+        }
+
+        ctx.fillStyle = '#000000';
         ctx.fillRect(WALL_T - 2, WALL_T - 2, roomW - (WALL_T * 2) + 4, 2);
         ctx.fillRect(WALL_T - 2, roomH - WALL_T, roomW - (WALL_T * 2) + 4, 2);
         ctx.fillRect(WALL_T - 2, WALL_T - 2, 2, roomH - (WALL_T * 2) + 4);
@@ -883,60 +928,111 @@
 
         for (var e = 0; e < enemies.length; e++) {
           var en = enemies[e];
+          var ex = Math.floor(en.x);
+          var ey = Math.floor(en.y);
+
           if (en.type === 'boar') {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(ex, ey, 20, 16);
             ctx.fillStyle = '#78350f';
-            ctx.fillRect(en.x, en.y, en.w, en.h);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(en.x - 2, en.y + 8, 3, 4);
-            ctx.fillStyle = '#ef4444';
-            ctx.fillRect(en.x + 2, en.y + 4, 3, 3);
-          } else if (en.type === 'mage') {
-            ctx.fillStyle = '#4c1d95';
-            ctx.fillRect(en.x, en.y + 6, en.w, en.h - 6);
-            ctx.fillStyle = '#6b21a8';
-            ctx.fillRect(en.x + 2, en.y, en.w - 4, 6);
+            ctx.fillRect(ex + 2, ey + 2, 16, 12);
+            ctx.fillStyle = '#92400e';
+            ctx.fillRect(ex + 4, ey + 1, 10, 3);
             ctx.fillStyle = '#fef08a';
-            ctx.fillRect(en.x + 4, en.y + 7, 3, 3);
-            ctx.fillRect(en.x + 9, en.y + 7, 3, 3);
+            ctx.fillRect(ex + 4, ey + 5, 3, 3);
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(ex + 5, ey + 6, 2, 2);
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(ex + 1, ey + 9, 3, 4);
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(ex + 3, ey + 13, 4, 3);
+            ctx.fillRect(ex + 13, ey + 13, 4, 3);
+          } else if (en.type === 'mage') {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(ex, ey, 16, 22);
+            ctx.fillStyle = '#581c87';
+            ctx.fillRect(ex + 2, ey + 4, 12, 16);
+            ctx.fillStyle = '#7e22ce';
+            ctx.fillRect(ex + 4, ey + 1, 8, 4);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(ex + 3, ey + 7, 3, 3);
+            ctx.fillRect(ex + 10, ey + 7, 3, 3);
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(ex + 4, ey + 8, 2, 2);
+            ctx.fillRect(ex + 11, ey + 8, 2, 2);
+            ctx.fillStyle = '#c084fc';
+            ctx.fillRect(ex + 5, ey + 13, 6, 6);
           } else {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(ex, ey, 14, 18);
             ctx.fillStyle = '#15803d';
-            ctx.fillRect(en.x, en.y + 4, en.w, en.h - 4);
+            ctx.fillRect(ex + 2, ey + 2, 10, 14);
             ctx.fillStyle = '#22c55e';
-            ctx.fillRect(en.x + 2, en.y, en.w - 4, 4);
-            ctx.fillStyle = '#ef4444';
-            ctx.fillRect(en.x + 3, en.y + 5, 2, 2);
-            ctx.fillRect(en.x + 8, en.y + 5, 2, 2);
+            ctx.fillRect(ex + 4, ey + 1, 6, 3);
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(ex + 3, ey + 5, 3, 3);
+            ctx.fillRect(ex + 8, ey + 5, 3, 3);
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(ex + 4, ey + 6, 2, 2);
+            ctx.fillRect(ex + 9, ey + 6, 2, 2);
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(ex + 3, ey + 10, 8, 5);
           }
 
           if (en.hp < en.maxHp) {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(ex - 1, ey - 7, en.w + 2, 5);
             ctx.fillStyle = '#991b1b';
-            ctx.fillRect(en.x, en.y - 6, en.w, 3);
+            ctx.fillRect(ex, ey - 6, en.w, 3);
             ctx.fillStyle = '#22c55e';
-            ctx.fillRect(en.x, en.y - 6, Math.floor((en.hp / en.maxHp) * en.w), 3);
+            ctx.fillRect(ex, ey - 6, Math.floor((en.hp / en.maxHp) * en.w), 3);
           }
         }
 
-        var kx = knight.x;
-        var ky = knight.y;
+        var kx = Math.floor(knight.x);
+        var ky = Math.floor(knight.y);
 
         if (knight.invulnTimer > 0 && (Math.floor(knight.invulnTimer / 4) % 2 === 0)) {
           ctx.globalAlpha = 0.45;
         }
 
-        ctx.fillStyle = '#1e3a8a';
-        ctx.fillRect(kx + 2, ky + 8, 12, 12);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(kx, ky, 16, 20);
+
         ctx.fillStyle = '#64748b';
-        ctx.fillRect(kx + 3, ky + 1, 10, 8);
-        ctx.fillStyle = '#fde047';
+        ctx.fillRect(kx + 2, ky + 2, 12, 8);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(kx + 4, ky + 1, 8, 2);
+
+        ctx.fillStyle = '#fef08a';
         ctx.fillRect(kx + 5, ky + 4, 6, 2);
-        ctx.fillStyle = '#991b1b';
-        ctx.fillRect(kx + 1, ky + 8, 3, 10);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(kx + 7, ky + 4, 2, 2);
+
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(kx + 2, ky + 10, 12, 6);
+        ctx.fillStyle = '#3b82f6';
+        ctx.fillRect(kx + 4, ky + 11, 8, 3);
+
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(kx + 1, ky + 9, 3, 9);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(kx + 1, ky + 12, 2, 6);
+
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(kx + 3, ky + 16, 4, 3);
+        ctx.fillRect(kx + 9, ky + 16, 4, 3);
 
         var aimAng = Math.atan2(knight.facingY, knight.facingX);
-        var wx = kx + knight.w / 2 + Math.cos(aimAng) * 9;
-        var wy = ky + knight.h / 2 + Math.sin(aimAng) * 9;
+        var wx = Math.floor(kx + knight.w / 2 + Math.cos(aimAng) * 9);
+        var wy = Math.floor(ky + knight.h / 2 + Math.sin(aimAng) * 9);
+
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(wx - 3, wy - 3, 7, 7);
         ctx.fillStyle = WEAPONS[currentWeapon].color;
         ctx.fillRect(wx - 2, wy - 2, 5, 5);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(wx - 1, wy - 1, 2, 2);
         ctx.globalAlpha = 1.0;
 
         for (var b = 0; b < bullets.length; b++) {

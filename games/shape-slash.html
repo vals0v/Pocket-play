@@ -275,32 +275,32 @@
         ctx.rotate(it.rot);
 
         if (it.isMine) {
-
-          ctx.fillStyle = '#212121';
-          ctx.beginPath();
-          ctx.arc(0, 0, it.r - 1, 0, Math.PI * 2, false);
-          ctx.fill();
-          ctx.fillStyle = '#757575';
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(-it.r, -it.r, it.r * 2, it.r * 2);
+          ctx.fillStyle = '#263238';
+          ctx.fillRect(-it.r + 2, -it.r + 2, (it.r - 2) * 2, (it.r - 2) * 2);
+          ctx.fillStyle = '#78909c';
           ctx.fillRect(-3, -it.r - 4, 6, 5);
           ctx.fillStyle = '#ff9100';
           ctx.fillRect(-2, -it.r - 7, 4, 4);
-          ctx.strokeStyle = '#ff1744';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(-6, -6);
-          ctx.lineTo(6, 6);
-          ctx.moveTo(6, -6);
-          ctx.lineTo(-6, 6);
-          ctx.stroke();
+          ctx.fillStyle = '#ff1744';
+          ctx.fillRect(-6, -2, 12, 4);
+          ctx.fillRect(-2, -6, 4, 12);
         } else if (it.kind === 'circle') {
+          var step = 4;
+          var r = it.r;
+          ctx.fillStyle = '#000000';
+          for (var py0 = -r; py0 <= r; py0 += step) {
+            var sp0 = Math.floor(Math.sqrt(Math.max(0, r * r - py0 * py0)));
+            ctx.fillRect(-sp0, py0, sp0 * 2, step);
+          }
           ctx.fillStyle = it.theme.fill;
-          ctx.beginPath();
-          ctx.arc(0, 0, it.r, 0, Math.PI * 2, false);
-          ctx.fill();
+          for (var py = -r + 2; py <= r - 2; py += step) {
+            var span = Math.floor(Math.sqrt(Math.max(0, (r - 2) * (r - 2) - py * py)));
+            ctx.fillRect(-span, py, span * 2, step);
+          }
           ctx.fillStyle = it.theme.hi;
-          ctx.beginPath();
-          ctx.arc(-4, -4, 6, 0, Math.PI * 2, false);
-          ctx.fill();
+          ctx.fillRect(-6, -6, 6, 6);
         } else if (it.kind === 'square') {
           ctx.fillStyle = it.theme.fill;
           ctx.fillRect(-it.r + 2, -it.r + 2, (it.r - 2) * 2, (it.r - 2) * 2);
@@ -348,14 +348,11 @@
 
         for (var j = 0; j < halves.length; j++) {
           var h = halves[j];
+          var hw = Math.floor(h.r * 0.7);
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(Math.floor(h.x) - hw, Math.floor(h.y) - hw, hw * 2, hw * 2);
           ctx.fillStyle = h.color;
-          ctx.beginPath();
-          if (h.side < 0) {
-            ctx.arc(h.x, h.y, h.r * 0.75, Math.PI * 0.5, Math.PI * 1.5, false);
-          } else {
-            ctx.arc(h.x, h.y, h.r * 0.75, -Math.PI * 0.5, Math.PI * 0.5, false);
-          }
-          ctx.fill();
+          ctx.fillRect(Math.floor(h.x) - hw + 2, Math.floor(h.y) - hw + 2, (hw - 2) * 2, (hw - 2) * 2);
         }
 
         if (trail.length >= 2) {

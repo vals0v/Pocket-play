@@ -14,16 +14,17 @@
   <title>Track Drift — Pocket Play</title>
   <link rel="stylesheet" href="../assets/common.css">
   <style>
-    body.game-page, .game-wrap, .stage { background-color: #2e7d32; color: #ffffff; }
-    .topbar { background-color: #263238; border-bottom: 2px solid #11171a; }
-    .topbar-stats strong { color: #ffeb3b; }
-    .btn-menu { background-color: #37474f; border: 1px solid #607d8b; color: #ffffff; }
+    body.game-page, .game-wrap, .stage { background-color: #0b132b; color: #ffffff; }
+    .topbar { background-color: #111422; border-bottom: 2px solid #282f44; }
+    .topbar-stats strong { color: #facc15; }
+    .btn-menu { background-color: #212638; border: 2px solid #3d4663; color: #ffffff; font-weight: 900; }
     .td-stage {
       position: absolute;
       top: 0;
       left: 0;
       right: 0;
       bottom: 0;
+      overflow: hidden;
     }
     .td-orient {
       position: absolute;
@@ -32,11 +33,11 @@
       width: 224px;
       margin-left: -112px;
       padding: 4px 8px;
-      background-color: #263238;
-      border: 2px solid #ffeb3b;
+      background-color: #111422;
+      border: 2px solid #facc15;
       font-size: 11px;
       font-weight: 700;
-      color: #ffeb3b;
+      color: #facc15;
       text-align: center;
       pointer-events: none;
       display: none;
@@ -45,31 +46,50 @@
     .td-orient.is-visible {
       display: block;
     }
-
+    .steer-hint-box {
+      position: absolute;
+      bottom: 10px;
+      height: 38px;
+      line-height: 34px;
+      padding: 0 14px;
+      background-color: rgba(17, 20, 34, 0.7);
+      border: 2px solid #3d4663;
+      border-radius: 4px;
+      font-family: -apple-system, "Courier New", monospace;
+      font-size: 11px;
+      font-weight: 900;
+      color: #cbd5e1;
+      pointer-events: none;
+      z-index: 12;
+    }
+    .steer-hint-left { left: 74px; }
+    .steer-hint-right { right: 14px; }
   </style>
 </head>
 <body class="game-page">
   <div class="game-wrap landscape-wrap">
     <div class="topbar">
       <div class="topbar-left">
-        <span class="topbar-title">TRACK DRIFT</span>
-        <span class="topbar-stats">SCORE <strong id="hud-score">0</strong> · BEST <strong id="hud-best">0</strong></span>
+        <span class="topbar-title">TRACK DRIFT 3D</span>
+        <span class="topbar-stats">TIME <strong id="hud-time" style="color:#facc15;">60s</strong> · DIST <strong id="hud-score">0</strong>m · BEST <strong id="hud-best">0</strong>m · SPD <strong id="hud-speed" style="color:#38bdf8;">0</strong> KMH</span>
       </div>
-      <a class="btn-menu" href="../index.html">← MENU</a>
+      <a class="btn-menu js-menu-link" href="../index.html">← MENU</a>
     </div>
 
     <div class="stage">
       <div class="td-stage" id="play-area">
         <canvas id="game-canvas" class="play-canvas"></canvas>
         <div class="td-orient" id="orient-hint">ROTATE TO LANDSCAPE</div>
+        <div class="steer-hint-box steer-hint-left">&#9664; STEER LEFT</div>
+        <div class="steer-hint-box steer-hint-right">STEER RIGHT &#9654;</div>
       </div>
     </div>
 
     <div class="overlay" id="game-overlay">
       <div class="modal">
-        <h2 class="modal-title" id="ov-title">CRASH!</h2>
-        <p class="modal-score" id="ov-score">SCORE: 0</p>
-        <p class="modal-best" id="ov-best">BEST: 0</p>
+        <h2 class="modal-title" id="ov-title" style="color:#ef4444;">CRASH!</h2>
+        <p class="modal-score" id="ov-score">DISTANCE: 0m</p>
+        <p class="modal-best" id="ov-best">BEST: 0m</p>
         <div class="modal-new" id="ov-new">NEW RECORD!</div>
         <div class="modal-actions">
           <button type="button" class="btn btn-primary modal-btn" id="btn-restart">RESTART</button>
@@ -85,39 +105,103 @@
       'use strict';
 
       var GAME_ID = 'track-drift';
-      var LANES = 4;
-      var areaEl = document.getElementById('play-area');
       var canvas = document.getElementById('game-canvas');
+      var areaEl = document.getElementById('play-area');
       var scoreEl = document.getElementById('hud-score');
       var bestEl = document.getElementById('hud-best');
+      var speedEl = document.getElementById('hud-speed');
+      var timeEl = document.getElementById('hud-time');
       var orientEl = document.getElementById('orient-hint');
 
       var ctx = null;
       var W = 568;
       var H = 280;
-      var roadX = 120;
-      var roadW = 328;
-      var laneW = 82;
 
-      var car = { x: 0, y: 0, w: 28, h: 46 };
+      var bestScore = PocketPlay.getBest(GAME_ID) || 0;
+      bestEl.innerHTML = '' + bestScore;
+
+      var SEGMENT_LENGTH = 200;
+      var TOTAL_SEGMENTS = 1600;
+      var RUMBLE_LENGTH = 3;
+      var CAMERA_DEPTH = 0.84;
+      var ROAD_WIDTH = 2000;
+      var DRAW_DISTANCE = 110;
+      var RACE_DURATION = 60;
+
+      var segments = [];
+      var cars = [];
+      var playerX = 0;
+      var playerZ = 0;
+      var speed = 0;
+      var maxSpeed = 12000;
+      var accel = 4800;
+      var decel = -3200;
+      var steerSpeed = 5.0;
+      var gameOver = false;
+      var distance = 0;
+      var timeLeft = RACE_DURATION;
+      var bounceCooldown = 0;
       var steerLeft = false;
       var steerRight = false;
-      var traffic = [];
-      var bonuses = [];
-      var stripeOffset = 0;
-      var speed = 175;
-      var scoreFloat = 0;
-      var bonusPts = 0;
-      var spawnTimer = 0.9;
-      var gameOver = false;
       var lastTime = 0;
-      var lastTouch = 0;
 
-      function updateHud() {
-        var total = Math.floor(scoreFloat) + bonusPts;
-        scoreEl.innerHTML = String(total);
-        var b = PocketPlay.getBest(GAME_ID);
-        bestEl.innerHTML = String(b !== null && b > total ? b : total);
+      function buildTrack() {
+        segments.length = 0;
+        for (var i = 0; i < TOTAL_SEGMENTS; i++) {
+          var curve = 0;
+          if (i > 80 && i < 220) { curve = 1.4; }
+          else if (i > 300 && i < 480) { curve = -1.5; }
+          else if (i > 600 && i < 760) { curve = 1.8; }
+          else if (i > 850 && i < 1050) { curve = -1.6; }
+          else if (i > 1200 && i < 1400) { curve = 1.5; }
+
+          var isAlt = Math.floor(i / RUMBLE_LENGTH) % 2 === 0;
+          segments.push({
+            index: i,
+            p1: { world: { z: i * SEGMENT_LENGTH }, screen: { x: 0, y: 0, w: 0, scale: 0 } },
+            p2: { world: { z: (i + 1) * SEGMENT_LENGTH }, screen: { x: 0, y: 0, w: 0, scale: 0 } },
+            curve: curve,
+            grass: isAlt ? '#15803d' : '#166534',
+            rumble: isAlt ? '#dc2626' : '#ffffff',
+            road: isAlt ? '#334155' : '#1e293b',
+            lane: isAlt ? '#ffffff' : null,
+            tree: (i % 16 === 0) ? ((i % 32 === 0) ? -1.6 : 1.6) : 0
+          });
+        }
+      }
+
+      function spawnTraffic() {
+        cars.length = 0;
+        var trafficColors = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#e11d48', '#0891b2'];
+        var count = 20;
+        for (var i = 0; i < count; i++) {
+          var isOncoming = (i % 2 === 0);
+          var offset = isOncoming ? -0.55 : 0.55;
+          var z = 800 + i * 500;
+          cars.push({
+            offset: offset,
+            z: z * SEGMENT_LENGTH,
+            speed: isOncoming ? -1400 : 3800,
+            color: trafficColors[i % trafficColors.length],
+            oncoming: isOncoming
+          });
+        }
+      }
+
+      function findSegment(z) {
+        return segments[Math.floor(z / SEGMENT_LENGTH) % TOTAL_SEGMENTS];
+      }
+
+      function project(p, cameraX, cameraY, cameraZ, cameraDepth, width, height, roadW) {
+        p.camera = {
+          x: (p.world.x || 0) - cameraX,
+          y: (p.world.y || 0) - cameraY,
+          z: p.world.z - cameraZ
+        };
+        p.screen.scale = cameraDepth / (p.camera.z || 0.001);
+        p.screen.x = Math.round((width / 2) + (p.screen.scale * p.camera.x * width / 2));
+        p.screen.y = Math.round((height / 2) - (p.screen.scale * p.camera.y * height / 2));
+        p.screen.w = Math.round(p.screen.scale * roadW * width / 2);
       }
 
       function layout() {
@@ -127,226 +211,367 @@
         ctx = info.ctx;
         W = info.w;
         H = info.h;
-        roadW = Math.min(Math.floor(W * 0.64), 280);
-        if (roadW < 200) { roadW = Math.min(W - 36, 220); }
-        laneW = roadW / LANES;
-        roadX = Math.floor((W - roadW) / 2);
-        car.w = Math.max(20, Math.floor(laneW * 0.54));
-        car.h = Math.floor(car.w * 1.55);
-        car.y = H - car.h - 14;
-        if (car.x === 0) {
-          car.x = roadX + laneW * 1.5 - car.w / 2;
-        }
-        if (window.innerWidth < window.innerHeight) {
-          PocketPlay.addClass(orientEl, 'is-visible');
-        } else {
-          PocketPlay.removeClass(orientEl, 'is-visible');
-        }
-        draw();
-      }
 
-      function spawnWave() {
-        var safeLane = Math.floor(Math.random() * LANES);
-        var count = Math.random() < 0.55 ? 1 : 2;
-        var used = [safeLane];
-        var themes = [
-          { fill: '#1976d2', hi: '#64b5f6', lo: '#0d47a1' },
-          { fill: '#fbc02d', hi: '#fff176', lo: '#f57f17' },
-          { fill: '#cfd8dc', hi: '#ffffff', lo: '#607d8b' },
-          { fill: '#00897b', hi: '#4db6ac', lo: '#004d40' }
-        ];
-
-        for (var i = 0; i < count; i++) {
-          var lane = Math.floor(Math.random() * LANES);
-          if (used.indexOf(lane) !== -1) { continue; }
-          used.push(lane);
-          var tw = car.w;
-          var th = car.h;
-          traffic.push({
-            x: roadX + lane * laneW + (laneW - tw) / 2,
-            y: -th - 10,
-            w: tw,
-            h: th,
-            vy: speed * (0.45 + Math.random() * 0.25),
-            theme: themes[Math.floor(Math.random() * themes.length)]
-          });
-        }
-
-        if (Math.random() < 0.45) {
-          bonuses.push({
-            x: roadX + safeLane * laneW + laneW / 2,
-            y: -26,
-            r: 8
-          });
+        if (orientEl) {
+          if (W < H) {
+            orientEl.className = 'td-orient is-visible';
+          } else {
+            orientEl.className = 'td-orient';
+          }
         }
       }
 
-      function endGame() {
-        gameOver = true;
+      window.addEventListener('resize', layout, false);
+      window.addEventListener('orientationchange', function () {
+        setTimeout(layout, 120);
+      }, false);
+
+      function resetGame() {
+        PocketPlay.hideOverlay();
+        playerX = 0;
+        playerZ = 0;
+        speed = 0;
+        distance = 0;
+        timeLeft = RACE_DURATION;
+        bounceCooldown = 0;
+        gameOver = false;
         steerLeft = false;
         steerRight = false;
-        var total = Math.floor(scoreFloat) + bonusPts;
-        var res = PocketPlay.setBest(GAME_ID, total, false);
-        updateHud();
+        buildTrack();
+        spawnTraffic();
+        scoreEl.innerHTML = '0';
+        speedEl.innerHTML = '0';
+        timeEl.innerHTML = String(RACE_DURATION) + 's';
+      }
+
+      function finishRace() {
+        gameOver = true;
+        speed = 0;
+        var res = PocketPlay.setBest(GAME_ID, distance, false);
+        bestEl.innerHTML = String(res.best);
+        var titleEl = document.getElementById('ov-title');
+        if (titleEl) {
+          titleEl.style.color = '#38bdf8';
+        }
         PocketPlay.showOverlay(
-          'CRASH!',
-          'SCORE: ' + total,
-          'BEST: ' + res.best,
+          "TIME'S UP!",
+          'DISTANCE: ' + distance + 'm',
+          'BEST: ' + res.best + 'm',
           res.isNew
         );
       }
 
-      function resetGame() {
-        PocketPlay.hideOverlay();
-        gameOver = false;
-        traffic = [];
-        bonuses = [];
-        speed = 180;
-        scoreFloat = 0;
-        bonusPts = 0;
-        spawnTimer = 0.7;
-        steerLeft = false;
-        steerRight = false;
-        car.x = roadX + laneW * 1.5 - car.w / 2;
-        updateHud();
-        draw();
+      function crash() {
+        gameOver = true;
+        speed = 0;
+        var res = PocketPlay.setBest(GAME_ID, distance, false);
+        bestEl.innerHTML = String(res.best);
+        var titleEl = document.getElementById('ov-title');
+        if (titleEl) {
+          titleEl.style.color = '#ef4444';
+        }
+        PocketPlay.showOverlay(
+          'CRASH!',
+          'DISTANCE: ' + distance + 'm',
+          'BEST: ' + res.best + 'm',
+          res.isNew
+        );
       }
 
       function update(dt) {
         if (gameOver) { return; }
-        speed += dt * 7;
-        if (speed > 430) { speed = 430; }
-        scoreFloat += dt * 10;
-        stripeOffset = (stripeOffset + speed * dt) % 40;
 
-        var steerSpeed = 240 + (speed - 180) * 0.35;
-        if (steerLeft && !steerRight) { car.x -= steerSpeed * dt; }
-        if (steerRight && !steerLeft) { car.x += steerSpeed * dt; }
+        timeLeft -= dt;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          timeEl.innerHTML = '0s';
+          finishRace();
+          return;
+        }
+        timeEl.innerHTML = Math.ceil(timeLeft) + 's';
 
-        if (car.x < roadX + 4) { car.x = roadX + 4; }
-        if (car.x + car.w > roadX + roadW - 4) { car.x = roadX + roadW - 4 - car.w; }
-
-        spawnTimer -= dt;
-        if (spawnTimer <= 0) {
-          spawnWave();
-          spawnTimer = Math.max(0.55, 1.15 - (speed - 180) * 0.002);
+        if (bounceCooldown > 0) {
+          bounceCooldown -= dt;
         }
 
-        for (var i = traffic.length - 1; i >= 0; i--) {
-          var t = traffic[i];
-          t.y += t.vy * dt;
-          if (car.x + car.w - 3 > t.x &&
-              car.x + 3 < t.x + t.w &&
-              car.y + car.h - 3 > t.y &&
-              car.y + 3 < t.y + t.h) {
-            endGame();
-            return;
+        if (steerLeft) {
+          playerX -= steerSpeed * dt;
+        }
+        if (steerRight) {
+          playerX += steerSpeed * dt;
+        }
+
+        var playerSegment = findSegment(playerZ + 800);
+        playerX -= (dt * 0.22 * (speed / maxSpeed) * playerSegment.curve);
+
+        var ROAD_BOUND = 0.92;
+        if (playerX > ROAD_BOUND) {
+          playerX = ROAD_BOUND;
+          if (bounceCooldown <= 0) {
+            speed = Math.max(2500, speed * 0.88);
+            bounceCooldown = 0.28;
+            playerX = ROAD_BOUND - 0.04;
           }
-          if (t.y > H + 20) {
-            traffic.splice(i, 1);
+        } else if (playerX < -ROAD_BOUND) {
+          playerX = -ROAD_BOUND;
+          if (bounceCooldown <= 0) {
+            speed = Math.max(2500, speed * 0.88);
+            bounceCooldown = 0.28;
+            playerX = -ROAD_BOUND + 0.04;
           }
         }
 
-        for (var j = bonuses.length - 1; j >= 0; j--) {
-          var b = bonuses[j];
-          b.y += speed * 0.85 * dt;
-          if (b.x + b.r > car.x && b.x - b.r < car.x + car.w &&
-              b.y + b.r > car.y && b.y - b.r < car.y + car.h) {
-            bonusPts += 25;
-            bonuses.splice(j, 1);
-            continue;
-          }
-          if (b.y > H + 20) {
-            bonuses.splice(j, 1);
+        speed += accel * dt;
+        if (speed > maxSpeed) { speed = maxSpeed; }
+        if (speed < 0) { speed = 0; }
+
+        playerZ += speed * dt;
+        var TRACK_LEN = TOTAL_SEGMENTS * SEGMENT_LENGTH;
+        if (playerZ >= TRACK_LEN) {
+          playerZ -= TRACK_LEN;
+          for (var k = 0; k < cars.length; k++) {
+            cars[k].z -= TRACK_LEN;
           }
         }
-        updateHud();
+
+        distance += Math.floor((speed * dt) / 20);
+        scoreEl.innerHTML = String(distance);
+        speedEl.innerHTML = String(Math.floor((speed / maxSpeed) * 240));
+
+        var playerCarW = 0.22;
+        var playerCarZ = playerZ + 800;
+
+        for (var i = 0; i < cars.length; i++) {
+          var c = cars[i];
+          c.z += c.speed * dt;
+
+          if (c.oncoming) {
+            if (c.z < playerZ - 800) {
+              c.z = playerZ + 10000 + Math.random() * 6000;
+              c.offset = -0.55;
+            }
+          } else {
+            if (c.z < playerZ - 800) {
+              c.z = playerZ + 10000 + Math.random() * 6000;
+              c.offset = 0.55;
+            } else if (c.z > playerZ + 16000) {
+              c.z = playerZ + 4000 + Math.random() * 4000;
+            }
+          }
+
+          var dz = c.z - playerCarZ;
+          if (dz > -60 && dz < 100) {
+            if (Math.abs(playerX - c.offset) < playerCarW) {
+              crash();
+              return;
+            }
+          }
+        }
       }
 
-      function drawCar(x, y, w, h, th, isPlayer) {
-        var cx = Math.floor(x);
-        var cy = Math.floor(y);
-        ctx.fillStyle = '#111111';
-        ctx.fillRect(cx - 2, cy + 5, 3, 9);
-        ctx.fillRect(cx + w - 1, cy + 5, 3, 9);
-        ctx.fillRect(cx - 2, cy + h - 14, 3, 9);
-        ctx.fillRect(cx + w - 1, cy + h - 14, 3, 9);
+      function drawPixelCar(centerX, bottomY, scale, color, isPlayer, isOncoming) {
+        var baseW = Math.floor(100 * scale);
+        var baseH = Math.floor(52 * scale);
+        if (baseW < 6 || baseH < 3) { return; }
 
-        PocketPlay.drawBevelRect(ctx, cx, cy, w, h, th.fill, th.hi, th.lo);
-        if (isPlayer) {
+        var left = Math.floor(centerX - baseW / 2);
+        var top = Math.floor(bottomY - baseH);
+
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(left - 2, top + Math.floor(baseH * 0.4), baseW + 4, Math.floor(baseH * 0.6));
+
+        var tireW = Math.max(2, Math.floor(baseW * 0.16));
+        var tireH = Math.max(3, Math.floor(baseH * 0.45));
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(left, bottomY - tireH, tireW, tireH);
+        ctx.fillRect(left + baseW - tireW, bottomY - tireH, tireW, tireH);
+        ctx.fillStyle = '#374151';
+        ctx.fillRect(left + 1, bottomY - tireH + 2, tireW - 2, tireH - 4);
+        ctx.fillRect(left + baseW - tireW + 1, bottomY - tireH + 2, tireW - 2, tireH - 4);
+
+        ctx.fillStyle = color;
+        ctx.fillRect(left + 3, top + Math.floor(baseH * 0.32), baseW - 6, Math.floor(baseH * 0.48));
+
+        var cabinW = Math.floor(baseW * 0.64);
+        var cabinH = Math.floor(baseH * 0.38);
+        var cabinL = Math.floor(centerX - cabinW / 2);
+        ctx.fillStyle = color;
+        ctx.fillRect(cabinL, top, cabinW, cabinH);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(cabinL + 3, top + 2, cabinW - 6, cabinH - 2);
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(cabinL + 3, top + cabinH - 3, cabinW - 6, 2);
+
+        var lightW = Math.max(2, Math.floor(baseW * 0.15));
+        var lightH = Math.max(2, Math.floor(baseH * 0.15));
+        var lightColor = (isPlayer || !isOncoming) ? '#ef4444' : '#fef08a';
+        ctx.fillStyle = lightColor;
+        ctx.fillRect(left + 5, top + Math.floor(baseH * 0.48), lightW, lightH);
+        ctx.fillRect(left + baseW - 5 - lightW, top + Math.floor(baseH * 0.48), lightW, lightH);
+
+        if (isOncoming) {
+          var grilleW = Math.floor(baseW * 0.34);
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(Math.floor(centerX - grilleW / 2), top + Math.floor(baseH * 0.52), grilleW, Math.floor(baseH * 0.22));
+        } else {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(left + Math.floor(baseW * 0.3), bottomY - 5, Math.floor(baseW * 0.4), 4);
           ctx.fillStyle = '#ffffff';
-          ctx.fillRect(cx + Math.floor(w / 2) - 2, cy + 2, 4, h - 4);
+          ctx.fillRect(left + Math.floor(baseW * 0.36), bottomY - 4, Math.floor(baseW * 0.28), 2);
         }
-        ctx.fillStyle = isPlayer ? '#81d4fa' : '#263238';
-        ctx.fillRect(cx + 4, cy + Math.floor(h * 0.25), w - 8, Math.floor(h * 0.22));
-        ctx.fillStyle = isPlayer ? '#fff59d' : '#ff5252';
-        ctx.fillRect(cx + 3, isPlayer ? cy + 2 : cy + h - 4, 5, 2);
-        ctx.fillRect(cx + w - 8, isPlayer ? cy + 2 : cy + h - 4, 5, 2);
+      }
+
+      function drawPixelTree(centerX, bottomY, scale) {
+        var tw = Math.floor(70 * scale);
+        var th = Math.floor(120 * scale);
+        if (tw < 4 || th < 6) { return; }
+
+        var tx = Math.floor(centerX - tw / 2);
+        var ty = Math.floor(bottomY - th);
+
+        var trunkW = Math.max(2, Math.floor(tw * 0.18));
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(Math.floor(centerX - trunkW / 2), bottomY - Math.floor(th * 0.35), trunkW, Math.floor(th * 0.35));
+
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(tx, ty + Math.floor(th * 0.3), tw, Math.floor(th * 0.4));
+        ctx.fillRect(tx + Math.floor(tw * 0.15), ty, Math.floor(tw * 0.7), Math.floor(th * 0.35));
+
+        ctx.fillStyle = '#166534';
+        ctx.fillRect(tx + 2, ty + Math.floor(th * 0.32), tw - 4, Math.floor(th * 0.36));
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(tx + Math.floor(tw * 0.15) + 2, ty + 2, Math.floor(tw * 0.7) - 4, Math.floor(th * 0.33));
       }
 
       function draw() {
         if (!ctx) { return; }
 
-        ctx.fillStyle = '#2e7d32';
-        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, W, Math.floor(H / 2));
 
-        ctx.fillStyle = '#1b5e20';
-        for (var ty = -40 + stripeOffset; ty < H; ty += 60) {
-          if (roadX > 36) {
-            ctx.fillRect(14, ty, 14, 14);
-            ctx.fillRect(W - 28, ty + 24, 14, 14);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(0, Math.floor(H * 0.38), W, Math.floor(H * 0.12));
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(Math.floor(W * 0.46), Math.floor(H * 0.35), Math.floor(W * 0.08), Math.floor(H * 0.15));
+
+        ctx.fillStyle = '#1e1b4b';
+        for (var mt = 0; mt < 8; mt++) {
+          var mtx = mt * 80 - 20;
+          ctx.fillRect(mtx, Math.floor(H * 0.32) + (mt % 2) * 8, 85, Math.floor(H * 0.18));
+        }
+
+        ctx.fillStyle = '#15803d';
+        ctx.fillRect(0, Math.floor(H / 2), W, Math.floor(H / 2));
+
+        var baseSegment = findSegment(playerZ);
+        var basePercent = (playerZ % SEGMENT_LENGTH) / SEGMENT_LENGTH;
+        var cameraY = 1000;
+        var cameraX = playerX * ROAD_WIDTH;
+        var cameraZ = playerZ;
+
+        var maxy = H;
+        var x = 0;
+        var dx = -(baseSegment.curve * basePercent);
+
+        for (var n = 0; n < DRAW_DISTANCE; n++) {
+          var segment = segments[(baseSegment.index + n) % TOTAL_SEGMENTS];
+          var looped = segment.index < baseSegment.index;
+          segment.p1.world.z = (segment.index + (looped ? TOTAL_SEGMENTS : 0)) * SEGMENT_LENGTH;
+          segment.p2.world.z = (segment.index + 1 + (looped ? TOTAL_SEGMENTS : 0)) * SEGMENT_LENGTH;
+
+          segment.p1.world.x = x;
+          x += dx;
+          dx += segment.curve;
+          segment.p2.world.x = x;
+
+          project(segment.p1, cameraX, cameraY, cameraZ, CAMERA_DEPTH, W, H, ROAD_WIDTH);
+          project(segment.p2, cameraX, cameraY, cameraZ, CAMERA_DEPTH, W, H, ROAD_WIDTH);
+
+          if (segment.p1.camera.z <= CAMERA_DEPTH || segment.p2.screen.y >= maxy) {
+            continue;
+          }
+
+          var p1 = segment.p1.screen;
+          var p2 = segment.p2.screen;
+
+          ctx.fillStyle = segment.grass;
+          ctx.fillRect(0, p2.y, W, p1.y - p2.y);
+
+          var r1 = Math.floor(p1.w * 1.15);
+          var r2 = Math.floor(p2.w * 1.15);
+          ctx.fillStyle = segment.rumble;
+          ctx.fillRect(p1.x - r1, p2.y, r1 * 2, p1.y - p2.y);
+
+          ctx.fillStyle = segment.road;
+          ctx.fillRect(p1.x - p1.w, p2.y, p1.w * 2, p1.y - p2.y);
+
+          if (segment.lane) {
+            var lw1 = Math.max(1, Math.floor(p1.w * 0.04));
+            var lw2 = Math.max(1, Math.floor(p2.w * 0.04));
+            ctx.fillStyle = segment.lane;
+            ctx.fillRect(p1.x - lw1 / 2, p2.y, lw1, p1.y - p2.y);
+          }
+
+          maxy = p2.y;
+        }
+
+        for (var d = DRAW_DISTANCE - 1; d > 0; d--) {
+          var seg = segments[(baseSegment.index + d) % TOTAL_SEGMENTS];
+
+          if (seg.p1.screen.w > 0) {
+            var spriteScale = seg.p1.screen.w / 180;
+
+            if (seg.tree !== 0) {
+              var treeX = seg.p1.screen.x + Math.floor(seg.tree * seg.p1.screen.w * 1.25);
+              var treeY = seg.p1.screen.y;
+              drawPixelTree(treeX, treeY, spriteScale);
+            }
+
+            for (var cIdx = 0; cIdx < cars.length; cIdx++) {
+              var carItem = cars[cIdx];
+              var carSeg = findSegment(carItem.z);
+              if (carSeg.index === seg.index) {
+                var carScreenX = seg.p1.screen.x + Math.floor(carItem.offset * seg.p1.screen.w);
+                var carScreenY = seg.p1.screen.y;
+                drawPixelCar(carScreenX, carScreenY, spriteScale, carItem.color, false, carItem.oncoming);
+              }
+            }
           }
         }
 
-        ctx.fillStyle = '#37474f';
-        ctx.fillRect(roadX, 0, roadW, H);
-
-        for (var cy = -40 + stripeOffset; cy < H; cy += 40) {
-          ctx.fillStyle = '#e53935';
-          ctx.fillRect(roadX - 6, cy, 6, 20);
-          ctx.fillRect(roadX + roadW, cy, 6, 20);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(roadX - 6, cy + 20, 6, 20);
-          ctx.fillRect(roadX + roadW, cy + 20, 6, 20);
-        }
-
-        ctx.fillStyle = '#eceff1';
-        for (var l = 1; l < LANES; l++) {
-          var lx = Math.floor(roadX + l * laneW - 1);
-          for (var y = -40 + stripeOffset; y < H; y += 40) {
-            ctx.fillRect(lx, y, 2, 18);
-          }
-        }
-
-        ctx.fillStyle = steerLeft ? '#ffeb3b' : '#a5d6a7';
-        ctx.font = 'bold 20px -apple-system, Helvetica Neue, Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('◀', Math.max(24, Math.floor(roadX / 2)), Math.floor(H * 0.45));
-
-        ctx.fillStyle = steerRight ? '#ffeb3b' : '#a5d6a7';
-        ctx.fillText('▶', Math.min(W - 24, Math.floor(roadX + roadW + (W - roadX - roadW) / 2)), Math.floor(H * 0.45));
-
-        for (var j = 0; j < bonuses.length; j++) {
-          var b = bonuses[j];
-          PocketPlay.drawBevelRect(ctx, b.x - 7, b.y - 7, 14, 14, '#ffca28', '#fff59d', '#f57f17');
-        }
-
-        for (var i = 0; i < traffic.length; i++) {
-          var t = traffic[i];
-          drawCar(t.x, t.y, t.w, t.h, t.theme, false);
-        }
-
-        drawCar(car.x, car.y, car.w, car.h, { fill: '#e53935', hi: '#ff8a80', lo: '#b71c1c' }, true);
+        var playerScreenX = Math.floor(W / 2);
+        if (steerLeft) { playerScreenX -= 3; }
+        if (steerRight) { playerScreenX += 3; }
+        var playerScreenY = H - 8;
+        var playerColor = '#dc2626';
+        drawPixelCar(playerScreenX, playerScreenY, 1.15, playerColor, true, false);
       }
 
-      function applyTouchSteer(touches) {
+      function loop(now) {
+        if (!lastTime) { lastTime = now; }
+        var dt = Math.min(0.1, (now - lastTime) / 1000);
+        lastTime = now;
+
+        update(dt);
+        draw();
+        PocketPlay.raf(loop);
+      }
+
+      function applyTouches(touchList) {
+        if (!touchList || touchList.length === 0) {
+          steerLeft = false;
+          steerRight = false;
+          return;
+        }
         var rect = areaEl.getBoundingClientRect();
         var left = false;
         var right = false;
-        for (var i = 0; i < touches.length; i++) {
-          var tx = touches[i].clientX - rect.left;
-          var ty = touches[i].clientY - rect.top;
-          if (tx < 68 && ty > rect.height - 68) {
+        for (var i = 0; i < touchList.length; i++) {
+          var t = touchList[i];
+          var tx = t.clientX - rect.left;
+          var ty = t.clientY - rect.top;
+          if (tx < 64 && ty > rect.height - 64) {
             continue;
           }
           if (tx < rect.width * 0.5) {
@@ -359,74 +584,58 @@
         steerRight = right;
       }
 
-      function loop(now) {
-        if (!lastTime) { lastTime = now; }
-        var dt = (now - lastTime) / 1000;
-        if (dt > 0.05) { dt = 0.05; }
-        lastTime = now;
-        update(dt);
-        draw();
-        PocketPlay.raf(loop);
-      }
-
-      PocketPlay.preventScroll();
-      PocketPlay.initMenuButton();
-
       areaEl.addEventListener('touchstart', function (e) {
         e.preventDefault();
-        lastTouch = Date.now();
-        applyTouchSteer(e.touches);
+        applyTouches(e.touches);
       }, false);
       areaEl.addEventListener('touchmove', function (e) {
         e.preventDefault();
-        applyTouchSteer(e.touches);
+        applyTouches(e.touches);
       }, false);
       areaEl.addEventListener('touchend', function (e) {
         e.preventDefault();
-        applyTouchSteer(e.touches);
+        applyTouches(e.touches);
       }, false);
       areaEl.addEventListener('touchcancel', function () {
         steerLeft = false;
         steerRight = false;
       }, false);
 
-      var mouseDown = false;
+      var isMouseDown = false;
       areaEl.addEventListener('mousedown', function (e) {
-        if (Date.now() - lastTouch < 500) { return; }
-        mouseDown = true;
-        applyTouchSteer([e]);
+        isMouseDown = true;
+        applyTouches([e]);
       }, false);
-      areaEl.addEventListener('mousemove', function (e) {
-        if (mouseDown) { applyTouchSteer([e]); }
+      window.addEventListener('mousemove', function (e) {
+        if (isMouseDown) { applyTouches([e]); }
       }, false);
       window.addEventListener('mouseup', function () {
-        if (mouseDown) {
-          mouseDown = false;
+        if (isMouseDown) {
+          isMouseDown = false;
           steerLeft = false;
           steerRight = false;
         }
       }, false);
 
-      document.addEventListener('keydown', function (e) {
-        if (e.keyCode === 37) { e.preventDefault(); steerLeft = true; }
-        else if (e.keyCode === 39) { e.preventDefault(); steerRight = true; }
-      }, false);
-      document.addEventListener('keyup', function (e) {
-        if (e.keyCode === 37) { steerLeft = false; }
-        else if (e.keyCode === 39) { steerRight = false; }
+      window.addEventListener('keydown', function (e) {
+        if (e.keyCode === 37 || e.keyCode === 65) { steerLeft = true; }
+        if (e.keyCode === 39 || e.keyCode === 68) { steerRight = true; }
       }, false);
 
-      PocketPlay.bindTap(document.getElementById('btn-restart'), resetGame);
-
-      window.addEventListener('resize', layout, false);
-      window.addEventListener('orientationchange', function () {
-        window.setTimeout(layout, 120);
+      window.addEventListener('keyup', function (e) {
+        if (e.keyCode === 37 || e.keyCode === 65) { steerLeft = false; }
+        if (e.keyCode === 39 || e.keyCode === 68) { steerRight = false; }
       }, false);
+
+      var btnRestart = document.getElementById('btn-restart');
+      PocketPlay.bindTap(btnRestart, function () {
+        resetGame();
+      });
 
       layout();
       resetGame();
       PocketPlay.raf(loop);
     })();
-    </script>
+  </script>
 </body>
 </html>

@@ -232,6 +232,30 @@
         }
       }
 
+      function drawPixelDisk(ox, oy, r, fill, border, innerRing) {
+        var step = 4;
+        ctx.fillStyle = fill;
+        for (var py = -r; py <= r; py += step) {
+          var span = Math.floor(Math.sqrt(Math.max(0, r * r - py * py)));
+          ctx.fillRect(ox - span, oy + py, span * 2, step);
+        }
+        ctx.fillStyle = border;
+        for (var b = -r; b <= r; b += step) {
+          var sp = Math.floor(Math.sqrt(Math.max(0, r * r - b * b)));
+          ctx.fillRect(ox - sp, oy + b, step, step);
+          ctx.fillRect(ox + sp - step, oy + b, step, step);
+        }
+        if (innerRing) {
+          ctx.fillStyle = innerRing;
+          var inR = r - 12;
+          for (var ip = -inR; ip <= inR; ip += step * 2) {
+            var isp = Math.floor(Math.sqrt(Math.max(0, inR * inR - ip * ip)));
+            ctx.fillRect(ox - isp, oy + ip, step, step);
+            ctx.fillRect(ox + isp - step, oy + ip, step, step);
+          }
+        }
+      }
+
       function drawDart(x, y, angle, shaftColor, gripColor) {
         ctx.save();
         ctx.translate(x, y);
@@ -257,22 +281,7 @@
           drawDart(sx, sy, worldAngle - Math.PI / 2, '#cfd8dc', '#37474f');
         }
 
-        ctx.fillStyle = '#c68b59';
-        ctx.beginPath();
-        ctx.arc(cx, cy, diskR, 0, Math.PI * 2, false);
-        ctx.fill();
-
-        ctx.strokeStyle = '#6d4c41';
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.arc(cx, cy, diskR - 3, 0, Math.PI * 2, false);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#e0b084';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(cx, cy, diskR - 14, 0, Math.PI * 2, false);
-        ctx.stroke();
+        drawPixelDisk(cx, cy, diskR, '#c68b59', '#6d4c41', '#e0b084');
 
         ctx.save();
         ctx.translate(cx, cy);
@@ -282,10 +291,7 @@
         ctx.fillRect(-2, -diskR + 12, 4, (diskR - 12) * 2);
         ctx.restore();
 
-        ctx.fillStyle = '#6d4c41';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 16, 0, Math.PI * 2, false);
-        ctx.fill();
+        drawPixelDisk(cx, cy, 16, '#6d4c41', '#4e342e', null);
 
         ctx.fillStyle = '#fff8e7';
         ctx.font = 'bold 16px -apple-system, Helvetica Neue, Arial, sans-serif';

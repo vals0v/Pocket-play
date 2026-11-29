@@ -14,19 +14,26 @@
   <title>Tile 2048 — Pocket Play</title>
   <link rel="stylesheet" href="../assets/common.css">
   <style>
-    body.game-page, .game-wrap, .stage { background-color: #faf8ef; color: #776e65; }
-    .topbar { background-color: #ede0c8; border-bottom: 2px solid #bbada0; color: #776e65; }
-    .topbar-stats strong { color: #776e65; }
-    .btn-menu { background-color: #8f7a66; border: 1px solid #8f7a66; color: #f9f6f2; }
+    body.game-page, .game-wrap, .stage { background-color: #121318; color: #f5f5f5; font-family: "Courier New", monospace, sans-serif; }
+    .topbar { background-color: #1c1e24; border-bottom: 2px solid #2e323e; color: #ffffff; }
+    .topbar-stats strong { color: #facc15; }
+    .btn-menu { background-color: #2b2e3a; border: 2px solid #474d61; color: #ffffff; font-family: inherit; font-weight: 900; }
     .t2-board {
-      width: 244px;
-      height: 244px;
-      margin: 8px auto 0 auto;
-      padding: 6px;
-      background-color: #bbada0;
-      border-radius: 6px;
+      width: 256px;
+      height: 256px;
+      margin: 14px auto 0 auto;
+      padding: 8px;
+      background-color: #1e212b;
+      border: 3px solid #000000;
+      border-top-color: #3f4559;
+      border-left-color: #3f4559;
+      border-bottom-color: #0d0e12;
+      border-right-color: #0d0e12;
+      border-radius: 4px;
       font-size: 0;
       line-height: 0;
+      box-shadow: 0 4px 0 #000000;
+      -webkit-box-shadow: 0 4px 0 #000000;
     }
     .t2-row {
       white-space: nowrap;
@@ -37,27 +44,33 @@
     }
     .t2-cell {
       display: inline-block;
-      width: 53px;
-      height: 53px;
-      line-height: 53px;
+      width: 54px;
+      height: 54px;
+      line-height: 48px;
       margin-right: 6px;
-      background-color: #cdc1b4;
-      border-radius: 4px;
+      background-color: #2b2f3d;
+      border: 2px solid #000000;
+      border-top-color: #404659;
+      border-left-color: #404659;
+      border-bottom-color: #171921;
+      border-right-color: #171921;
+      border-radius: 3px;
       text-align: center;
-      font-size: 20px;
-      font-weight: 700;
-      color: #776e65;
+      font-size: 19px;
+      font-weight: 900;
+      color: #94a3b8;
       vertical-align: top;
+      font-family: inherit;
     }
     .t2-cell-last {
       margin-right: 0;
     }
     .t2-pad {
       position: absolute;
-      right: 12px;
-      bottom: 8px;
+      right: 14px;
+      bottom: 12px;
       width: 156px;
-      height: 132px;
+      height: 130px;
     }
     .t2-prow {
       text-align: center;
@@ -67,14 +80,27 @@
       display: inline-block;
       width: 48px;
       height: 40px;
-      line-height: 38px;
+      line-height: 34px;
       font-size: 16px;
+      font-weight: 900;
       margin: 0 2px;
       vertical-align: top;
-      background-color: #8f7a66;
-      border-color: #8f7a66;
-      color: #f9f6f2;
+      background-color: #3b4154;
+      border: 2px solid #000000;
+      border-top-color: #64748b;
+      border-left-color: #64748b;
+      border-bottom-color: #1e222e;
+      border-right-color: #1e222e;
+      color: #f8fafc;
       border-radius: 4px;
+      box-shadow: 0 3px 0 #000000;
+      -webkit-box-shadow: 0 3px 0 #000000;
+    }
+    .t2-pbtn:active, .t2-pbtn.is-active {
+      transform: translateY(2px);
+      -webkit-transform: translateY(2px);
+      box-shadow: 0 1px 0 #000000;
+      -webkit-box-shadow: 0 1px 0 #000000;
     }
     .t2-pspacer {
       display: inline-block;
@@ -83,12 +109,14 @@
       vertical-align: top;
     }
     .modal {
-      background-color: #faf8ef;
-      border: 2px solid #bbada0;
-      color: #776e65;
+      background-color: #1e212b;
+      border: 3px solid #000000;
+      border-top-color: #3f4559;
+      border-left-color: #3f4559;
+      color: #ffffff;
     }
-    .modal .btn-primary { background-color: #8f7a66; border-color: #8f7a66; color: #f9f6f2; }
-    .modal .modal-btn-last { background-color: #eee4da; border-color: #bbada0; color: #776e65; }
+    .modal .btn-primary { background-color: #2563eb; border-color: #3b82f6; color: #ffffff; }
+    .modal .modal-btn-last { background-color: #334155; border-color: #475569; color: #ffffff; }
   </style>
 </head>
 <body class="game-page">
@@ -140,18 +168,18 @@
       var N = 4;
 
       var TILE_STYLES = {
-        0:    { bg: '#cdc1b4', fg: '#776e65' },
-        2:    { bg: '#eee4da', fg: '#776e65' },
-        4:    { bg: '#ede0c8', fg: '#776e65' },
-        8:    { bg: '#f2b179', fg: '#f9f6f2' },
-        16:   { bg: '#f59563', fg: '#f9f6f2' },
-        32:   { bg: '#f67c5f', fg: '#f9f6f2' },
-        64:   { bg: '#f65e3b', fg: '#f9f6f2' },
-        128:  { bg: '#edcf72', fg: '#f9f6f2' },
-        256:  { bg: '#edcc61', fg: '#f9f6f2' },
-        512:  { bg: '#edc850', fg: '#f9f6f2' },
-        1024: { bg: '#edc53f', fg: '#f9f6f2' },
-        2048: { bg: '#edc22e', fg: '#f9f6f2' }
+        0:    { bg: '#2b2f3d', fg: '#475569', top: '#404659', bot: '#171921' },
+        2:    { bg: '#334155', fg: '#f8fafc', top: '#475569', bot: '#1e293b' },
+        4:    { bg: '#1e3a8a', fg: '#f8fafc', top: '#3b82f6', bot: '#172554' },
+        8:    { bg: '#0369a1', fg: '#f8fafc', top: '#38bdf8', bot: '#082f49' },
+        16:   { bg: '#047857', fg: '#f8fafc', top: '#34d399', bot: '#064e3b' },
+        32:   { bg: '#15803d', fg: '#f8fafc', top: '#4ade80', bot: '#14532d' },
+        64:   { bg: '#b45309', fg: '#f8fafc', top: '#fbbf24', bot: '#78350f' },
+        128:  { bg: '#c2410c', fg: '#f8fafc', top: '#fb923c', bot: '#7c2d12' },
+        256:  { bg: '#b91c1c', fg: '#f8fafc', top: '#f87171', bot: '#7f1d1d' },
+        512:  { bg: '#7e22ce', fg: '#f8fafc', top: '#c084fc', bot: '#581c87' },
+        1024: { bg: '#a21caf', fg: '#f8fafc', top: '#e879f9', bot: '#701a75' },
+        2048: { bg: '#eab308', fg: '#000000', top: '#fef08a', bot: '#a16207' }
       };
 
       var boardEl = document.getElementById('t2-board');
@@ -283,10 +311,14 @@
           for (var c = 0; c < N; c++) {
             var val = grid[r][c];
             var el = cellEls[r][c];
-            var st = TILE_STYLES[val] || { bg: '#3c3a32', fg: '#f9f6f2' };
+            var st = TILE_STYLES[val] || { bg: '#334155', fg: '#f8fafc', top: '#475569', bot: '#1e293b' };
             el.style.backgroundColor = st.bg;
             el.style.color = st.fg;
-            el.style.fontSize = val >= 1024 ? '15px' : (val >= 128 ? '18px' : '21px');
+            el.style.borderTopColor = st.top || '#404659';
+            el.style.borderLeftColor = st.top || '#404659';
+            el.style.borderBottomColor = st.bot || '#171921';
+            el.style.borderRightColor = st.bot || '#171921';
+            el.style.fontSize = val >= 1024 ? '15px' : (val >= 128 ? '18px' : '20px');
             el.innerHTML = val === 0 ? '' : String(val);
           }
         }
